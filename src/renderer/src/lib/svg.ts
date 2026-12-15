@@ -115,3 +115,11 @@ function measureContentBox(ns: string, markup: string): { x: number; y: number; 
   }
   return null
 }
+
+/** Re-nettoie un contenu SVG déjà extrait (projets et modèles rouverts depuis un fichier). */
+export function sanitizeMarkup(markup: string): string {
+  const doc = new DOMParser().parseFromString(`<svg xmlns="http://www.w3.org/2000/svg">${markup}</svg>`, "image/svg+xml")
+  if (doc.querySelector("parsererror")) throw new SvgImportError("SVG de projet illisible.")
+  sanitize(doc.documentElement)
+  return doc.documentElement.innerHTML
+}

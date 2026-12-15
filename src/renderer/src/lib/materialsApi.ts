@@ -6,7 +6,7 @@ import { useStore } from '@/store'
 export async function call<K extends keyof MaterialsApi>(method: K, ...args: Parameters<MaterialsApi[K]>): Promise<Awaited<ReturnType<MaterialsApi[K]>> | undefined> {
   const api = window.atelier?.materials
   if (!api) {
-    useStore.getState().notify('error', "La base de matériaux n'est disponible que dans l'application Atelier Laser (Electron).")
+    useStore.getState().notify('error', "La base de matériaux n'est disponible que dans l'application Laser Studio (Electron).")
     return undefined
   }
   try {

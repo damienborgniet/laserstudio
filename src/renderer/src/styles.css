@@ -33,3 +33,7 @@ input[type='number']::-webkit-inner-spin-button { display: none; }
 .fade-in { animation: fade-in .18s ease-out; }
 @keyframes spin { to { transform: rotate(360deg); } }
 .shape-out * { stroke: #e74c4c !important; fill: rgba(231, 76, 76, 0.12) !important; }
+
+/* Barre de titre : zone de déplacement de la fenêtre ; les contrôles restent cliquables. */
+.app-drag { -webkit-app-region: drag; }
+.app-no-drag { -webkit-app-region: no-drag; }

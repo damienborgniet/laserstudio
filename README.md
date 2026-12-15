@@ -1,4 +1,4 @@
-# Atelier Laser
+# Laser Studio
 
 Alternative simple et moderne à LightBurn pour préparer et piloter une **Creality Falcon 2 22W**.
 Electron + React + TypeScript + Vite + Tailwind CSS + Lucide.
@@ -9,9 +9,9 @@ Electron + React + TypeScript + Vite + Tailwind CSS + Lucide.
 |---|---|---|
 | 1 | Architecture, design, 3 écrans de référence (données fictives signalées), navigation | Faite |
 | 2 | Éditeur SVG : import (dialogue + glisser-déposer), dimensions réelles en mm, sélection, déplacement, rotation, redimensionnement, alignement, zoom/pan, annuler/rétablir | Faite |
-| 3 | Matériaux + SQLite | À faire |
+| 3 | Matériaux + SQLite (réglages fabricant Creality 22W préchargés, source « fabricant ») | Faite |
 | 4 | Imbrication automatique | À faire (le bouton est visible mais inactif) |
-| 5 | Projets (.atelierlaser), sauvegarde auto | À faire |
+| 5 | Projets (.laserstudio), écran Fichiers, Bibliothèque, sauvegarde auto et récupération | Faite |
 | 6 | Communication USB série (Falcon 2 / GRBL) | À faire |
 | 7 | Génération et aperçu G-code | À faire |
 | 8 | Caméra USB + calibration | À faire |
@@ -68,6 +68,12 @@ src/renderer  interface React (store Zustand, écrans, éditeur SVG)
 ```
 
 Sécurité Electron : `contextIsolation` activé, `nodeIntegration` désactivé, `sandbox` activé, CSP stricte, navigation externe bloquée. Le renderer n'accédera jamais directement au port série (phase 6).
+
+## Projets et synchronisation future
+
+- Un projet est un document autonome (SVG, positions, plaque, profil de matériau) stocké dans SQLite, exportable en `.laserstudio` (JSON).
+- Ctrl+S enregistre, Ctrl+Maj+S enregistre sous. Pendant le travail, une copie de récupération est écrite 2 s après chaque modification (`recovery.json` dans le dossier de données) ; elle est proposée au démarrage suivant une fermeture inattendue et n'écrase jamais le projet enregistré.
+- Prêt pour une synchronisation SFTP/FTPS (**non implémentée**) : chaque projet et modèle a un `uuid`, une révision, une date UTC, une empreinte et une pierre tombale en cas de suppression. Le contrat est dans `src/shared/sync.ts`. Restent à faire : un `uuid` pour les matériaux et profils, le fournisseur SFTP lui-même, et le chiffrement des identifiants (safeStorage).
 
 ## Sécurité laser
 

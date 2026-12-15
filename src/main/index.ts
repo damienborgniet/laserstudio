@@ -5,8 +5,13 @@ import { IPC, type OpenedFile } from '../shared/api'
 import { DatabaseService } from './services/DatabaseService'
 import { MaterialService } from './services/MaterialService'
 import { registerMaterialsIpc } from './materialsIpc'
+import { registerProjectsIpc } from './projectsIpc'
+import { ProjectService, RecoveryStore } from './services/ProjectService'
 
 const MAX_SVG_BYTES = 20 * 1024 * 1024
+
+/** Modifications non enregistrées côté renderer (confirmation à la fermeture). */
+const projectState = { dirty: false }
 
 function createWindow(): BrowserWindow {
   const win = new BrowserWindow({
@@ -15,9 +20,14 @@ function createWindow(): BrowserWindow {
     minWidth: 1100,
     minHeight: 700,
     backgroundColor: '#15191F',
-    title: 'Atelier Laser',
+    title: 'Laser Studio',
     autoHideMenuBar: true,
     show: false,
+    // Barre de titre intégrée au design : seuls les boutons système (réduire, agrandir, fermer)
+    // restent, dessinés aux couleurs de l'application. Conserve le redimensionnement et les
+    // dispositions d'ancrage de Windows 11.
+    titleBarStyle: 'hidden',
+    titleBarOverlay: { color: '#15191F', symbolColor: '#F3F5F7', height: 56 },
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
       contextIsolation: true,
@@ -27,7 +37,24 @@ function createWindow(): BrowserWindow {
     }
   })
 
-  win.once('ready-to-show', () => win.show())
+  win.on('close', (e) => {
+    if (!projectState.dirty) return
+    const choice = dialog.showMessageBoxSync(win, {
+      type: 'warning',
+      title: 'Laser Studio',
+      message: 'Des modifications ne sont pas enregistrées.',
+      detail: 'Une copie de récupération sera proposée au prochain démarrage.',
+      buttons: ['Annuler', 'Quitter quand même'],
+      defaultId: 0,
+      cancelId: 0
+    })
+    if (choice === 0) e.preventDefault()
+  })
+
+  win.once('ready-to-show', () => {
+    win.maximize()
+    win.show()
+  })
 
   // Aucune navigation ni fenêtre externe depuis le renderer.
   win.webContents.setWindowOpenHandler(({ url }) => {
@@ -65,10 +92,11 @@ let database: DatabaseService | undefined
 
 void app.whenReady().then(() => {
   try {
-    database = new DatabaseService(join(app.getPath('userData'), 'atelier-laser.sqlite'))
+    database = new DatabaseService(join(app.getPath('userData'), 'laser-studio.sqlite'))
     registerMaterialsIpc(database, new MaterialService(database))
+    registerProjectsIpc(new ProjectService(database), new RecoveryStore(join(app.getPath('userData'), 'recovery.json')), projectState)
   } catch (e) {
-    dialog.showErrorBox('Atelier Laser', "Impossible d'ouvrir la base de données : " + (e instanceof Error ? e.message : String(e)))
+    dialog.showErrorBox('Laser Studio', "Impossible d'ouvrir la base de données : " + (e instanceof Error ? e.message : String(e)))
     app.quit()
     return
   }

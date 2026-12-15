@@ -1,17 +1,26 @@
 import { create } from 'zustand'
 import type { ParsedSvg } from './lib/svg'
-import type { Profile } from '@shared/materials'
+import type { ActiveProfile, ProjectDoc } from '@shared/projects'
 import { boxesOverlap, rotatedAabb, shiftInto, unionBox, usableArea, round, type Box } from './lib/geometry'
 
 export type Screen = 'prepare' | 'materials' | 'cut' | 'files' | 'library'
 export type Tool = 'select' | 'hand'
 
-/** Profil de matériau choisi pour la découpe (copie des réglages au moment du choix). */
-export interface ActiveProfile {
-  materialName: string
-  thicknessMm: number
-  profile: Profile
+export type { ActiveProfile }
+
+/** Projet en cours d'édition. id = null tant qu'il n'a jamais été enregistré. */
+export interface ProjectInfo {
+  id: number | null
+  uuid: string
+  name: string
+  createdAt: string
+  /** Révision lue à l'ouverture / à la dernière sauvegarde. */
+  revision: number
+  dirty: boolean
+  savedAt: string | null
 }
+
+export const newProjectInfo = (): ProjectInfo => ({ id: null, uuid: crypto.randomUUID(), name: 'Sans titre', createdAt: new Date().toISOString(), revision: 0, dirty: false, savedAt: null })
 
 export interface LaserElement {
   id: string
@@ -53,10 +62,14 @@ interface State extends Snapshot {
   sheet: MaterialSheet
   toasts: Toast[]
   activeProfile: ActiveProfile | null
+  project: ProjectInfo
   past: Snapshot[]
   future: Snapshot[]
 
   setActiveProfile: (a: ActiveProfile | null) => void
+  setProject: (p: Partial<ProjectInfo>) => void
+  /** Remplace tout le travail courant par un document (ouverture, nouveau projet, récupération). */
+  loadDoc: (doc: ProjectDoc | null, id?: number | null, dirty?: boolean) => void
   setScreen: (s: Screen) => void
   setTool: (t: Tool) => void
   setMachine: (m: { width: number; height: number }) => void
@@ -116,10 +129,23 @@ export const useStore = create<State>((set, get) => {
     selectedIds: [],
     toasts: [],
     activeProfile: null,
+    project: newProjectInfo(),
     past: [],
     future: [],
 
     setActiveProfile: (activeProfile) => set({ activeProfile }),
+    setProject: (p) => set((s) => ({ project: { ...s.project, ...p } })),
+    loadDoc: (doc, id = null, dirty = false) =>
+      set((s) => ({
+        elements: doc ? doc.elements : [],
+        selectedIds: [],
+        sheet: doc ? doc.sheet : s.sheet,
+        machine: doc ? doc.machine : s.machine,
+        activeProfile: doc ? doc.material : s.activeProfile,
+        past: [],
+        future: [],
+        project: doc ? { id, uuid: doc.uuid, name: doc.name, createdAt: doc.createdAt, revision: doc.revision, dirty, savedAt: dirty ? null : doc.modifiedAt } : newProjectInfo()
+      })),
     setScreen: (screen) => set({ screen }),
     setTool: (tool) => set({ tool }),
     setMachine: (machine) => set({ machine }),

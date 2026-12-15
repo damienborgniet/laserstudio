@@ -194,7 +194,7 @@ export class MaterialService {
   /** Fusionne un fichier exporté. Tout est validé avant la moindre écriture ; une entrée invalide est signalée et ignorée. */
   importData(raw: unknown): { materials: number; profiles: number; errors: string[] } {
     const f = raw as Partial<ExportFile>
-    if (!f || f.format !== 'atelierlaser-materials' || f.version !== 1 || !Array.isArray(f.materials)) throw new ValidationError("Ce fichier n'est pas un export de profils Atelier Laser.")
+    if (!f || f.format !== 'atelierlaser-materials' || f.version !== 1 || !Array.isArray(f.materials)) throw new ValidationError("Ce fichier n'est pas un export de profils Laser Studio.")
     const errors: string[] = []
     let materials = 0
     let profiles = 0

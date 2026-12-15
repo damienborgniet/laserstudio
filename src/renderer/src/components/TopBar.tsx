@@ -16,15 +16,19 @@ export function TopBar(): JSX.Element {
   const screen = useStore((s) => s.screen)
   const setScreen = useStore((s) => s.setScreen)
   const [settings, setSettings] = useState(false)
+  const project = useStore((st) => st.project)
   return (
-    <header className="flex h-14 shrink-0 items-center justify-between border-b border-line bg-bg px-4">
+    <header
+      className="app-drag flex h-14 shrink-0 items-center justify-between border-b border-line bg-bg pl-4"
+      style={{ paddingRight: 'max(1rem, calc(100% - env(titlebar-area-width, 100%)))' }}
+    >
       <div className="flex items-center gap-2.5">
         <LogoMark size={36} />
-        <span className="text-[15px] font-semibold tracking-tight">Atelier Laser</span>
+        <span className="text-[15px] font-semibold tracking-tight">Laser Studio</span>
         <span className="rounded-md bg-panel2 px-1.5 py-0.5 text-[11px] text-muted">v{__APP_VERSION__}</span>
       </div>
 
-      <nav className="flex items-center gap-1 rounded-xl border border-line bg-panel p-1" aria-label="Navigation principale">
+      <nav className="app-no-drag flex items-center gap-1 rounded-xl border border-line bg-panel p-1" aria-label="Navigation principale">
         {TABS.map((t) => (
           <button
             key={t.id}
@@ -41,7 +45,11 @@ export function TopBar(): JSX.Element {
         ))}
       </nav>
 
-      <div className="flex items-center gap-3">
+      <div className="app-no-drag flex items-center gap-3">
+        <button onClick={() => setScreen('prepare')} className="max-w-[180px] truncate text-[12px] text-muted hover:text-ink" title="Projet en cours">
+          {project.dirty && <span className="mr-1 text-warn">●</span>}
+          {project.name}
+        </button>
         {/* État réel : aucun port série n'est ouvert avant la phase 6. */}
         <div className="flex items-center gap-2 rounded-lg border border-line bg-panel px-3 py-1.5" title="La communication USB sera disponible en phase 6.">
           <span className="size-2 rounded-full bg-muted" />

@@ -2,6 +2,7 @@ import { DatabaseSync, type SQLInputValue } from 'node:sqlite'
 import { copyFileSync, existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { SEED } from './seed'
+import { seedCreality22W } from './crealityProfiles'
 
 type Migration = (db: DatabaseSync) => void
 
@@ -52,7 +53,27 @@ const MIGRATIONS: Migration[] = [
   (db) => {
     const ins = db.prepare('INSERT INTO materials (name, category, notes, builtin) VALUES (?, ?, ?, 1)')
     for (const m of SEED) ins.run(m.name, m.category, m.notes ?? '')
-  }
+  },
+  // Profils fabricant Creality Falcon2 22W (wiki officiel), source « manufacturer ».
+  (db) => seedCreality22W(db),
+  // Phase 5 : projets prêts pour la synchronisation (uuid, révision, pierre tombale, empreinte).
+  (db) =>
+    db.exec(`
+    ALTER TABLE projects ADD COLUMN uuid TEXT;
+    ALTER TABLE projects ADD COLUMN revision INTEGER NOT NULL DEFAULT 1;
+    ALTER TABLE projects ADD COLUMN deleted_at TEXT;
+    ALTER TABLE projects ADD COLUMN material_snapshot TEXT;
+    ALTER TABLE projects ADD COLUMN meta TEXT NOT NULL DEFAULT '{}';
+    ALTER TABLE projects ADD COLUMN content_hash TEXT NOT NULL DEFAULT '';
+    CREATE UNIQUE INDEX idx_projects_uuid ON projects(uuid);
+    ALTER TABLE project_elements ADD COLUMN el_id TEXT NOT NULL DEFAULT '';
+    ALTER TABLE project_elements ADD COLUMN view_box TEXT NOT NULL DEFAULT '{}';
+    ALTER TABLE project_elements ADD COLUMN sort INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE presets ADD COLUMN uuid TEXT;
+    ALTER TABLE presets ADD COLUMN updated_at TEXT;
+    ALTER TABLE presets ADD COLUMN deleted_at TEXT;
+    CREATE UNIQUE INDEX idx_presets_uuid ON presets(uuid);
+  `)
 ]
 
 export class DatabaseService {

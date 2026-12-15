@@ -36,11 +36,11 @@
     "vite": "^8.4.3",
     "vitest": "^4.1.12"
   },
-  "productName": "Atelier Laser",
+  "productName": "Laser Studio",
   "private": true,
   "build": {
-    "appId": "lu.atelierlaser.app",
-    "productName": "Atelier Laser",
+    "appId": "lu.laserstudio.app",
+    "productName": "Laser Studio",
     "files": [
       "out/**/*",
       "package.json"

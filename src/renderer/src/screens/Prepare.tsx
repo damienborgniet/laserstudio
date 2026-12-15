@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react'
-import { AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignHorizontalSpaceBetween, AlignStartHorizontal, AlignStartVertical, AlignVerticalSpaceBetween, Copy, Eye, EyeOff, LayoutGrid, Link2, Link2Off, MoreVertical, Plus, Trash2, Box, RotateCw } from 'lucide-react'
+import { AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignHorizontalSpaceBetween, AlignStartHorizontal, AlignStartVertical, AlignVerticalSpaceBetween, Copy, Eye, EyeOff, LayoutGrid, Link2, Link2Off, MoreVertical, Plus, Trash2, Box, RotateCw, Save, FilePlus2, Shapes } from 'lucide-react'
 import { elementBox, sheetArea, usageEstimate, useStore, type AlignMode, type LaserElement } from '@/store'
 import { Btn, cx, IconBtn, NumField, Panel } from '@/components/ui'
+import { newProject, pcall, saveProject } from '@/lib/projects'
+import { guardUnsaved, useProjectUi } from '@/lib/projectUi'
 import { Workspace } from '@/components/Workspace'
 import { importFromDialog } from '@/lib/importFiles'
 import { round, unionBox } from '@/lib/geometry'
@@ -12,6 +14,7 @@ export function Prepare(): JSX.Element {
   return (
     <div className="grid h-full grid-cols-[280px_minmax(0,1fr)_290px] gap-3 p-3">
       <div className="flex min-h-0 flex-col gap-3">
+        <ProjectPanel />
         <ElementList />
         <SheetPanel />
       </div>
@@ -70,6 +73,35 @@ function moveSelection(dx: number, dy: number): void {
   s.patchMany(Object.fromEntries(sel.map((e) => [e.id, { x: round(e.x + rx, 2), y: round(e.y + ry, 2) }])))
 }
 
+// ---------------- Projet ----------------
+function ProjectPanel(): JSX.Element {
+  const project = useStore((s) => s.project)
+  const setProject = useStore((s) => s.setProject)
+  const openSaveAs = useProjectUi((s) => s.openSaveAs)
+  return (
+    <Panel
+      title="Projet"
+      actions={<span className={cx('text-[11.5px]', project.dirty ? 'text-warn' : 'text-muted')}>{project.dirty ? '● Non enregistré' : project.id === null ? 'Jamais enregistré' : 'Enregistré'}</span>}
+    >
+      <div className="space-y-2 px-3.5 pb-3">
+        <input
+          value={project.name}
+          maxLength={120}
+          onChange={(e) => setProject({ name: e.target.value })}
+          onBlur={() => !project.name.trim() && setProject({ name: 'Sans titre' })}
+          aria-label="Nom du projet"
+          className="h-8 w-full rounded-lg border border-line bg-bg/60 px-2.5 text-[13px] outline-none focus:border-accent"
+        />
+        <div className="flex gap-1.5">
+          <Btn variant={project.dirty || project.id === null ? 'primary' : 'secondary'} className="flex-1" icon={<Save size={15} />} onClick={() => void saveProject()} title="Enregistrer (Ctrl+S)">Enregistrer</Btn>
+          <Btn onClick={() => openSaveAs(true)} title="Enregistrer sous (Ctrl+Maj+S)">Sous…</Btn>
+          <IconBtn className="size-9 border border-line" onClick={() => guardUnsaved(newProject)} title="Nouveau projet" aria-label="Nouveau projet"><FilePlus2 size={16} /></IconBtn>
+        </div>
+      </div>
+    </Panel>
+  )
+}
+
 // ---------------- Éléments ----------------
 function ElementList(): JSX.Element {
   const elements = useStore((s) => s.elements)
@@ -103,8 +135,9 @@ function ElementList(): JSX.Element {
             {menu === el.id && (
               <>
                 <div className="fixed inset-0 z-30" onClick={() => setMenu(null)} />
-                <div className="fade-in absolute right-1 top-9 z-40 w-40 rounded-lg border border-line bg-panel2 p-1 shadow-panel">
+                <div className="fade-in absolute right-1 top-9 z-40 w-56 rounded-lg border border-line bg-panel2 p-1 shadow-panel">
                   <button className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left hover:bg-panel" onClick={() => (st().duplicate([el.id]), setMenu(null))}><Copy size={14} /> Dupliquer</button>
+                  <button className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left hover:bg-panel" onClick={async () => { setMenu(null); const ok = await pcall('saveTemplate', { name: el.name.replace(/\.svg$/i, ''), markup: el.markup, viewBox: el.viewBox, widthMm: el.w, heightMm: el.h }); if (ok !== undefined) st().notify('success', 'Modèle enregistré dans la Bibliothèque.') }}><Shapes size={14} /> Enregistrer comme modèle</button>
                   <button className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-danger hover:bg-panel" onClick={() => (st().remove([el.id]), setMenu(null))}><Trash2 size={14} /> Supprimer</button>
                 </div>
               </>

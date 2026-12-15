@@ -1,13 +1,29 @@
+import { useEffect } from 'react'
 import { useStore } from './store'
+import { startProjectTracking, saveProject } from './lib/projects'
+import { useProjectUi } from './lib/projectUi'
+import { ProjectDialogs } from './components/ProjectDialogs'
+import { Files } from './screens/Files'
+import { Library } from './screens/Library'
 import { TopBar } from './components/TopBar'
 import { Toasts } from './components/ui'
 import { Prepare } from './screens/Prepare'
 import { Materials } from './screens/Materials'
 import { Cut } from './screens/Cut'
-import { Placeholder } from './screens/Placeholder'
 
 export default function App(): JSX.Element {
   const screen = useStore((s) => s.screen)
+  useEffect(() => {
+    startProjectTracking()
+    const onKey = (e: KeyboardEvent): void => {
+      if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== 's') return
+      e.preventDefault()
+      if (e.shiftKey) useProjectUi.getState().openSaveAs(true)
+      else void saveProject()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
   return (
     <div className="flex h-full flex-col bg-bg">
       <TopBar />
@@ -15,9 +31,10 @@ export default function App(): JSX.Element {
         {screen === 'prepare' && <Prepare />}
         {screen === 'materials' && <Materials />}
         {screen === 'cut' && <Cut />}
-        {screen === 'files' && <Placeholder title="Fichiers" phase="Phase 5" text="Vos projets sauvegardés (.atelierlaser), avec miniature, matériau et dimensions de plaque, apparaîtront ici." />}
-        {screen === 'library' && <Placeholder title="Bibliothèque" phase="Phase 5" text="Matériaux favoris, réglages personnalisés, projets favoris et modèles SVG réutilisables." />}
+        {screen === 'files' && <Files />}
+        {screen === 'library' && <Library />}
       </main>
+      <ProjectDialogs />
       <Toasts />
     </div>
   )

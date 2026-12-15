@@ -1,4 +1,4 @@
-/** Icône Atelier Laser : cadre turquoise, tête laser, étincelles orange (d'après le logo fourni). */
+/** Icône Laser Studio : cadre turquoise, tête laser, étincelles orange (d'après le logo fourni). */
 export function LogoMark({ size = 34 }: { size?: number }): JSX.Element {
   return (
     <svg width={size} height={size} viewBox="0 0 64 64" fill="none" strokeLinecap="round" strokeLinejoin="round" aria-hidden>

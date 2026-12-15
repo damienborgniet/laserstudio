@@ -27,14 +27,14 @@ export function registerMaterialsIpc(database: DatabaseService, s: MaterialServi
         case 'toggleProfileFavorite': return s.toggleFavorite('profile', a[0])
         case 'exportProfiles': {
           const data = s.exportData()
-          const opts = { title: 'Exporter les profils', defaultPath: 'profils-atelier-laser.json', filters: [{ name: 'Profils Atelier Laser', extensions: ['json'] }] }
+          const opts = { title: 'Exporter les profils', defaultPath: 'profils-laser-studio.json', filters: [{ name: 'Profils Laser Studio', extensions: ['json'] }] }
           const r = win ? await dialog.showSaveDialog(win, opts) : await dialog.showSaveDialog(opts)
           if (r.canceled || !r.filePath) return { saved: false, count: 0 }
           await writeFile(r.filePath, JSON.stringify(data, null, 2), 'utf-8')
           return { saved: true, count: data.materials.reduce((n, m) => n + m.thicknesses.reduce((k, t) => k + t.profiles.length, 0), 0) }
         }
         case 'importProfiles': {
-          const opts = { title: 'Importer des profils', properties: ['openFile' as const], filters: [{ name: 'Profils Atelier Laser', extensions: ['json'] }] }
+          const opts = { title: 'Importer des profils', properties: ['openFile' as const], filters: [{ name: 'Profils Laser Studio', extensions: ['json'] }] }
           const r = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts)
           if (r.canceled || !r.filePaths[0]) return { imported: false, materials: 0, profiles: 0, errors: [] }
           if ((await stat(r.filePaths[0])).size > 5 * 1024 * 1024) throw new ValidationError('Fichier trop volumineux.')
@@ -47,7 +47,7 @@ export function registerMaterialsIpc(database: DatabaseService, s: MaterialServi
           return { imported: true, ...s.importData(parsed) }
         }
         case 'backup': {
-          const opts = { title: 'Sauvegarder la base de données', defaultPath: 'atelier-laser-sauvegarde.sqlite', filters: [{ name: 'Base SQLite', extensions: ['sqlite'] }] }
+          const opts = { title: 'Sauvegarder la base de données', defaultPath: 'laser-studio-sauvegarde.sqlite', filters: [{ name: 'Base SQLite', extensions: ['sqlite'] }] }
           const r = win ? await dialog.showSaveDialog(win, opts) : await dialog.showSaveDialog(opts)
           if (r.canceled || !r.filePath) return null
           await rm(r.filePath, { force: true })
