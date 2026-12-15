@@ -1,0 +1,35 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root { color-scheme: dark; }
+html, body, #root { height: 100%; }
+body {
+  margin: 0;
+  background: #15191f;
+  color: #f3f5f7;
+  font-family: Inter, 'Segoe UI', system-ui, sans-serif;
+  font-size: 13px;
+  overflow: hidden;
+  user-select: none;
+}
+input, button, select { font: inherit; color: inherit; }
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-thumb { background: #343e4a; border-radius: 4px; }
+::-webkit-scrollbar-track { background: transparent; }
+input[type='number']::-webkit-inner-spin-button { display: none; }
+:focus-visible { outline: 2px solid #12d6c5; outline-offset: 1px; }
+
+/* Rendu des tracés : contours turquoise, épaisseur constante à l'écran. */
+.shape-ink * {
+  vector-effect: non-scaling-stroke;
+  fill: rgba(18, 214, 197, 0.06) !important;
+  stroke: #12d6c5 !important;
+  stroke-width: 1.4px !important;
+}
+.thumb * { fill: none !important; stroke: #f3f5f7 !important; stroke-width: 1px !important; vector-effect: non-scaling-stroke; }
+
+@keyframes fade-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+.fade-in { animation: fade-in .18s ease-out; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.shape-out * { stroke: #e74c4c !important; fill: rgba(231, 76, 76, 0.12) !important; }
