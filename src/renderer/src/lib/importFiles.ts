@@ -1,5 +1,6 @@
 import { parseSvg, SvgImportError, type ParsedSvg } from './svg'
 import { useStore } from '@/store'
+import { IMAGE_FILE, importImageFile } from './image/wizard'
 
 export interface RawFile {
   name: string
@@ -32,7 +33,12 @@ export async function importFromDialog(): Promise<void> {
 export async function importDropped(list: FileList): Promise<void> {
   const files = Array.from(list)
   const svgs = files.filter((f) => /\.svg$/i.test(f.name) || f.type === 'image/svg+xml')
-  if (svgs.length < files.length) useStore.getState().notify('warn', 'Seuls les fichiers .svg sont acceptés ; les autres sont ignorés.')
+  const photos = files.filter((f) => !svgs.includes(f) && (IMAGE_FILE.test(f.name) || /^image\/(png|jpeg|webp|bmp|gif)$/.test(f.type)))
+  if (photos.length) {
+    if (photos.length > 1) useStore.getState().notify('info', 'Une photo à la fois : l’assistant s’ouvre pour la première.')
+    void importImageFile(photos[0])
+  }
+  if (svgs.length + photos.length < files.length) useStore.getState().notify('warn', 'Formats acceptés : .svg et photos (PNG, JPEG, WebP, BMP, GIF) ; les autres fichiers sont ignorés.')
   const raw = await Promise.all(svgs.filter((f) => f.size <= 20 * 1024 * 1024).map(async (f) => ({ name: f.name, content: await f.text() })))
   importRawFiles(raw)
 }

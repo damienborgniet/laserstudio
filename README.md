@@ -195,3 +195,16 @@ Le Falcon 2 est un laser de classe 4. Ne jamais le laisser sans surveillance ; l
 - **« Amener la tête ici » :** déplace la tête, laser éteint, après confirmation.
 - **Limites :** la calibration vaut pour le plan des points (une matière épaisse est vue décalée), la distorsion de l'objectif n'est pas corrigée, il faut recalibrer si la caméra bouge. **La caméra n'est jamais un dispositif de sécurité.**
 - **Non vérifié :** aucune vraie caméra USB n'a été essayée. Les essais ont utilisé un flux de test dessiné sur un canvas.
+
+## Gravure de photos (trame)
+
+- **Importer :** icône « photo » du panneau Éléments, ou glisser-déposer d'un PNG, JPEG, WebP, BMP ou GIF sur la plaque. L'image est réduite à 2000 px au plus et conservée dans le projet (PNG intégré).
+- **Assistant de réglage :** méthode (tramage Floyd-Steinberg, Atkinson, ordonné, noir et blanc par seuil, niveaux de gris à puissance variable), luminosité, contraste, gamma, seuil, inversion, intervalle de lignes, marge de lancement, largeur en mm (proportions conservées). Un réglage automatique de départ étire les tons de l'image. Des réglages se retouchent plus tard via « Réglages de la photo… ».
+- **Simulation selon le matériau :** l'aperçu colore la gravure avec une teinte indicative du matériau choisi dans la bibliothèque (bois, contreplaqué, MDF, acrylique noir ou transparent, carton, cuir…). **C'est une illustration, pas un calcul** : l'effet réel dépend de la puissance, de la vitesse, de la mise au point et du lot de matériau. Testez toujours sur une chute. Les vues « Points laser » et « Original » sont aussi proposées.
+- **G-code :** une ligne de balayage par ligne de l'image, laser éteint (`M5`) pendant les déplacements d'approche, puissance variable par point (`M4` + `S`). Les lignes vides sont sautées. Le programme est validé par la même liste blanche de commandes que les découpes.
+- **Limites à connaître :**
+  - La puissance variable suppose le **mode laser du contrôleur (`$32=1`)** : l'appli refuse si le contrôleur annonce `$32=0`, et avertit tant que ce réglage n'est pas connu. **Non vérifié sur le Falcon 2.**
+  - Un tramage fin produit beaucoup de lignes (jusqu'à 400 000 au maximum). À 115 200 bauds, l'envoi peut être plus lent que le mouvement : l'aperçu l'indique et propose de grossir l'intervalle.
+  - La durée est une estimation (longueur / vitesse, ou débit série si plus lent).
+  - Une photo se grave toujours (pas de découpe de son cadre) ; elle ne peut pas être enregistrée comme modèle de la Bibliothèque.
+  - Une seule photo à la fois dans l'assistant.

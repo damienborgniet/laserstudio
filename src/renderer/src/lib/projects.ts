@@ -37,7 +37,7 @@ export function currentDoc(): ProjectDoc {
     format: PROJECT_FORMAT, version: 1,
     uuid: s.project.uuid, name: s.project.name, createdAt: s.project.createdAt, modifiedAt: new Date().toISOString(), revision: s.project.revision,
     sheet: s.sheet, machine: s.machine, material: s.activeProfile,
-    elements: s.elements.map(({ id, name, markup, viewBox, x, y, w, h, rotation, operation, visible }) => ({ id, name, markup, viewBox, x, y, w, h, rotation, operation, visible }))
+    elements: s.elements.map(({ id, name, markup, viewBox, x, y, w, h, rotation, operation, visible, image }) => ({ id, name, markup, viewBox, x, y, w, h, rotation, operation, visible, ...(image ? { image } : {}) }))
   }
 }
 

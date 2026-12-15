@@ -73,7 +73,9 @@ const MIGRATIONS: Migration[] = [
     ALTER TABLE presets ADD COLUMN updated_at TEXT;
     ALTER TABLE presets ADD COLUMN deleted_at TEXT;
     CREATE UNIQUE INDEX idx_presets_uuid ON presets(uuid);
-  `)
+  `),
+  // Photos à graver : image source et réglages de trame, en JSON (NULL pour un élément vectoriel).
+  (db) => db.exec('ALTER TABLE project_elements ADD COLUMN image TEXT;')
 ]
 
 export class DatabaseService {

@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { PROJECT_FORMAT, type ProjectDoc, type ProjectElementDoc, type SvgTemplateInput } from '../../shared/projects'
 import { validateProfile, ValidationError } from './MaterialService'
+import { MAX_SOURCE_BYTES, MAX_SOURCE_SIDE, normalizeImageSettings, PNG_DATA_URL, type ImageAsset } from '../../shared/image'
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 export const MAX_ELEMENTS = 1000
@@ -38,6 +39,24 @@ function viewBox(v: unknown, label: string): { x: number; y: number; w: number; 
   return { x: num(b.x, -1e7, 1e7, label), y: num(b.y, -1e7, 1e7, label), w: num(b.w, 1e-6, 1e7, label), h: num(b.h, 1e-6, 1e7, label) }
 }
 
+/** Valide une photo : PNG en data URL de taille bornée, dimensions cohérentes, réglages ramenés dans leurs limites. */
+export function checkImage(raw: unknown, label: string): ImageAsset {
+  const a = raw as Partial<ImageAsset> | null
+  const src = a?.source
+  if (!a || !src || typeof src !== 'object') return fail(`${label} : image manquante.`)
+  const url = str(src.dataUrl, Math.ceil((MAX_SOURCE_BYTES * 4) / 3) + 64, `${label} : image`)
+  if (!PNG_DATA_URL.test(url)) fail(`${label} : l'image doit être un PNG intégré.`)
+  return {
+    source: {
+      dataUrl: url,
+      widthPx: Math.round(num(src.widthPx, 1, MAX_SOURCE_SIDE, `${label} : largeur de l'image`)),
+      heightPx: Math.round(num(src.heightPx, 1, MAX_SOURCE_SIDE, `${label} : hauteur de l'image`)),
+      fileName: str(src.fileName ?? '', 200, `${label} : nom du fichier`, false)
+    },
+    settings: normalizeImageSettings(a.settings)
+  }
+}
+
 function element(raw: unknown): ProjectElementDoc {
   const e = raw as Partial<ProjectElementDoc> | null
   if (!e || typeof e !== 'object') return fail('Élément invalide.')
@@ -50,8 +69,9 @@ function element(raw: unknown): ProjectElementDoc {
     x: num(e.x, -1e5, 1e5, 'x'), y: num(e.y, -1e5, 1e5, 'y'),
     w: num(e.w, 0.01, 1e5, 'largeur'), h: num(e.h, 0.01, 1e5, 'hauteur'),
     rotation: num(e.rotation, -3600, 3600, 'rotation'),
-    operation: e.operation === 'engrave' ? 'engrave' : 'cut',
-    visible: Boolean(e.visible)
+    operation: e.image ? 'engrave' : e.operation === 'engrave' ? 'engrave' : 'cut',
+    visible: Boolean(e.visible),
+    ...(e.image ? { image: checkImage(e.image, `« ${name} »`) } : {})
   }
 }
 

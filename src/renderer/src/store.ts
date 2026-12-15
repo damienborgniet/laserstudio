@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import type { ParsedSvg } from './lib/svg'
 import type { ActiveProfile, ProjectDoc } from '@shared/projects'
+import type { ImageAsset } from '@shared/image'
 import type { NestSummary } from './lib/nesting/run'
 import type { Strategy } from './lib/nesting/nest'
 import { boxesOverlap, rotatedAabb, shiftInto, unionBox, usableArea, round, type Box } from './lib/geometry'
@@ -48,6 +49,8 @@ export interface LaserElement {
   /** Découper le contour ou graver la forme (G-code, phase 7). */
   operation: 'cut' | 'engrave'
   visible: boolean
+  /** Photo à graver en trame : le markup n'est alors qu'un cadre de remplacement (contour, alignement, imbrication). */
+  image?: ImageAsset
 }
 
 export interface MaterialSheet {
@@ -98,6 +101,8 @@ interface State extends Snapshot {
   redo: () => void
 
   addSvgs: (items: ParsedSvg[]) => void
+  /** Ajoute une photo à graver, à la largeur demandée (mm), proportions conservées. */
+  addImage: (asset: ImageAsset, name: string, widthMm: number) => string | null
   select: (ids: string[], additive?: boolean) => void
   patch: (id: string, p: Partial<LaserElement>) => void
   patchMany: (patches: Record<string, Partial<LaserElement>>) => void
@@ -228,6 +233,41 @@ export const useStore = create<State>((set, get) => {
         all = [...all, el]
       }
       set({ elements: all, selectedIds: added.map((e) => e.id) })
+    },
+
+    addImage: (asset, name, widthMm) => {
+      const { sheet, notify } = get()
+      const area = sheetArea(sheet)
+      const ratio = asset.source.heightPx / asset.source.widthPx
+      let w = Math.max(1, widthMm)
+      let h = w * ratio
+      if (w > area.w || h > area.h) {
+        const k = Math.min(area.w / w, area.h / h)
+        w *= k
+        h *= k
+        notify('warn', `« ${name} » dépasse la plaque : réduite à ${round(w, 1)} × ${round(h, 1)} mm.`)
+      }
+      commit()
+      const boxes = get().elements.filter((e) => e.visible).map(elementBox)
+      const spot = findFreeSpot(w, h, area, boxes, sheet.spacing)
+      if (!spot) notify('warn', `Plus de place libre pour « ${name} » : placée en haut à gauche, à déplacer.`)
+      const pw = asset.source.widthPx, ph = asset.source.heightPx
+      const el: LaserElement = {
+        id: newId(),
+        name,
+        markup: `<rect x="0" y="0" width="${pw}" height="${ph}"/>`,
+        viewBox: { x: 0, y: 0, w: pw, h: ph },
+        x: spot?.x ?? area.x,
+        y: spot?.y ?? area.y,
+        w,
+        h,
+        rotation: 0,
+        operation: 'engrave',
+        visible: true,
+        image: asset
+      }
+      set({ elements: [...get().elements, el], selectedIds: [el.id] })
+      return el.id
     },
 
     select: (ids, additive) =>

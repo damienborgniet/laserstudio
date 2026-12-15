@@ -4,6 +4,7 @@ import { validateProgram } from '@shared/gcode'
 import { useStore } from '@/store'
 import { useLaser } from '@/lib/laser'
 import { generateGcode, type Segment } from '@/lib/gcode/generate'
+import { useRasters } from '@/lib/image/useRasters'
 import { cx, Notice } from './ui'
 
 const COLORS = { rapid: '#4b5766', cut: '#12D6C5', engrave: '#F28A35' } as const
@@ -26,9 +27,11 @@ export function GcodePreview(): JSX.Element {
   const area = useMemo(() => ({ width: settings?.['130'] ?? machine.width, height: settings?.['131'] ?? machine.height }), [settings, machine])
   const sMax = settings?.['30'] ?? 1000
   const rapid = Math.min(settings?.['110'] ?? 6000, settings?.['111'] ?? 6000)
-  const res = useMemo(() => generateGcode({ elements, sheet, profile, area, sMax, rapidSpeed: rapid }), [elements, sheet, profile, area, sMax, rapid])
+  const { rasters, pending, errors: rasterErrors } = useRasters(elements)
+  const laserMode = settings?.['32'] === undefined ? null : settings['32'] === 1
+  const res = useMemo(() => generateGcode({ elements, sheet, profile, area, sMax, rapidSpeed: rapid, rasters, laserMode }), [elements, sheet, profile, area, sMax, rapid, rasters, laserMode])
   const check = useMemo(() => (res.errors.length ? null : validateProgram(res.lines, { maxX: area.width, maxY: area.height, sMax, feedMax: Math.min(6000, settings?.['110'] ?? 6000, settings?.['111'] ?? 6000) })), [res, area, sMax, settings])
-  const problems = [...res.errors, ...(check?.errors ?? [])]
+  const problems = [...rasterErrors, ...(pending ? [] : res.errors), ...(check?.errors ?? [])]
 
   const box = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)

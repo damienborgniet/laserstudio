@@ -12,7 +12,7 @@ interface ProjectRow {
   thumbnail: string | null; sheet_width: number; sheet_height: number; margin: number; spacing: number
   material_snapshot: string | null; meta: string; content_hash: string; deleted_at: string | null
 }
-interface ElementRow { el_id: string; name: string; svg: string; view_box: string; x: number; y: number; w: number; h: number; rotation: number; operation: string; visible: number }
+interface ElementRow { el_id: string; name: string; svg: string; view_box: string; x: number; y: number; w: number; h: number; rotation: number; operation: string; visible: number; image: string | null }
 
 const now = (): string => new Date().toISOString()
 
@@ -52,7 +52,7 @@ export class ProjectService {
       sheet: { width: r.sheet_width, height: r.sheet_height, margin: r.margin, spacing: r.spacing },
       machine: meta.machine ?? { width: 400, height: 415 },
       material: r.material_snapshot ? JSON.parse(r.material_snapshot) : null,
-      elements: els.map((e) => ({ id: e.el_id, name: e.name, markup: e.svg, viewBox: JSON.parse(e.view_box), x: e.x, y: e.y, w: e.w, h: e.h, rotation: e.rotation, operation: e.operation === 'engrave' ? 'engrave' : 'cut', visible: !!e.visible }))
+      elements: els.map((e) => ({ id: e.el_id, name: e.name, markup: e.svg, viewBox: JSON.parse(e.view_box), x: e.x, y: e.y, w: e.w, h: e.h, rotation: e.rotation, operation: e.operation === 'engrave' ? 'engrave' : 'cut', visible: !!e.visible, ...(e.image ? { image: JSON.parse(e.image) } : {}) }))
     }
   }
 
@@ -84,8 +84,8 @@ export class ProjectService {
     )
     this.d.run('DELETE FROM project_elements WHERE project_id=?', id)
     doc.elements.forEach((e, i) =>
-      this.d.run('INSERT INTO project_elements (project_id, el_id, name, svg, view_box, x, y, w, h, rotation, operation, visible, sort) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)',
-        id, e.id, e.name, e.markup, JSON.stringify(e.viewBox), e.x, e.y, e.w, e.h, e.rotation, e.operation, e.visible ? 1 : 0, i)
+      this.d.run('INSERT INTO project_elements (project_id, el_id, name, svg, view_box, x, y, w, h, rotation, operation, visible, sort, image) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+        id, e.id, e.name, e.markup, JSON.stringify(e.viewBox), e.x, e.y, e.w, e.h, e.rotation, e.operation, e.visible ? 1 : 0, i, e.image ? JSON.stringify(e.image) : null)
     )
     return { id, uuid: doc.uuid, revision: rev, modifiedAt }
   }

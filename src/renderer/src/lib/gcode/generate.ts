@@ -12,6 +12,8 @@
 import type { LaserElement, MaterialSheet } from '@/store'
 import { isCuttingSet, isEngravingSet, type ActiveProfileLike } from './profile'
 import { elementGeometry, type Stroke } from '../trace'
+import { rowRuns } from '@shared/image'
+import type { Raster } from '../image/raster'
 
 export type SegmentKind = 'rapid' | 'cut' | 'engrave'
 export interface Segment {
@@ -34,6 +36,10 @@ export interface GcodeInput {
   sMax: number
   /** Vitesse des déplacements à vide (mm/min), pour l'estimation du temps. */
   rapidSpeed: number
+  /** Grilles de points des photos à graver, par identifiant d'élément (calculées à part : elles demandent un canvas). */
+  rasters?: Record<string, Raster>
+  /** Mode laser du contrôleur (`$32`) : true = activé, false = désactivé, null/absent = inconnu. */
+  laserMode?: boolean | null
 }
 
 export interface GcodeStats {
@@ -60,6 +66,8 @@ export interface GcodeResult {
 
 export const MAX_GCODE_LINES = 400_000
 const CUT_TOL = 0.02
+/** Débit utile d'une liaison à 115 200 bauds (8N1 : 10 bits par octet). */
+const SERIAL_BYTES_PER_SECOND = 11520
 const MIN_INTERVAL = 0.02
 
 const fmt = (v: number): string => {
@@ -166,9 +174,17 @@ export function generateGcode(inp: GcodeInput): GcodeResult {
   const engJob: Job = { kind: 'engrave', items: [] }
   const interval = Math.max(MIN_INTERVAL, prof.engraving.lineInterval || 0.1)
   if (engEls.length && prof.engraving.lineInterval < MIN_INTERVAL) warnings.push(`Intervalle de gravure trop fin : ramené à ${MIN_INTERVAL} mm.`)
-  if (engEls.length && prof.engraving.mode === 'image') warnings.push('Le mode « Image (trame) » concerne les photos : les formes vectorielles sont gravées en remplissage.')
+  const imageEls = engEls.filter((e) => e.image)
+  if (imageEls.length) {
+    if (inp.laserMode === false) errors.push('La gravure de photos demande le mode laser du contrôleur ($32=1), qui est désactivé : la puissance ne suivrait pas les points. Activez-le depuis un logiciel de réglage, puis reconnectez.')
+    else if (inp.laserMode == null) warnings.push('Mode laser du contrôleur ($32) non vérifié : la gravure de photos suppose $32=1 (puissance variable à chaque point). Connectez le laser pour le contrôler.')
+    for (const e of imageEls) if (!inp.rasters?.[e.id]) errors.push(`La photo « ${e.name} » n'est pas encore préparée (calcul des points en cours ou impossible).`)
+    if (errors.length) return result()
+  }
+  if (engEls.some((e) => !e.image) && prof.engraving.mode === 'image') warnings.push('Le mode « Image (trame) » concerne les photos : les formes vectorielles sont gravées en remplissage.')
   let approx = 0
   for (const el of els) {
+    if (el.image) { stats.engraveShapes++; continue }
     const g = elementGeometry(el, inp.sheet, CUT_TOL)
     if (g.approximated) approx++
     if (el.operation === 'engrave') {
@@ -234,6 +250,68 @@ export function generateGcode(inp: GcodeInput): GcodeResult {
     if (job.kind === 'cut') stats.cutPasses = passes
     else stats.engravePasses = passes
   }
+  // Photos : ligne par ligne, laser éteint (M5) pendant chaque déplacement d'approche, puissance variable par point (M4 + S).
+  const emitRaster = (el: LaserElement, r: Raster, settings: { power: number; speed: number; passes: number }): void => {
+    const img = el.image!.settings
+    const passes = Math.max(1, Math.round(settings.passes || 1))
+    const speed = Math.round(settings.speed)
+    const floor = img.powerFloorPct / 100
+    const sFor = (level: number): number => sOf(settings.power * (floor + (1 - floor) * (level / 255)))
+    const clampX = (x: number): number => Math.max(0, Math.min(inp.area.width, x))
+    for (let pass = 1; pass <= passes; pass++) {
+      let ltr = true
+      for (let row = 0; row < r.rows; row++) {
+        const runs = rowRuns(r.burn, r.cols, row)
+        if (!runs.length) continue
+        const y = inp.sheet.height - (r.top + (row + 0.5) * r.interval)
+        const xOf = (c: number): number => r.left + c * r.interval
+        const first = xOf(runs[0].x0), last = xOf(runs[runs.length - 1].x1)
+        if (first < -1e-6 || last > inp.area.width + 1e-6) {
+          errors.push(`La photo « ${el.name} » dépasse la zone de la machine (0 à ${inp.area.width} mm en X) : déplacez-la ou réduisez-la.`)
+          return
+        }
+        const os = img.overscan
+        const startX = clampX(ltr ? first - os : last + os)
+        const endX = clampX(ltr ? last + os : first - os)
+        const ordered = ltr ? runs : runs.slice().reverse()
+        lines.push('M5')
+        lines.push(`G0 X${fmt(startX)} Y${fmt(y)}`)
+        segments.push({ x0: cur[0], y0: cur[1], x1: startX, y1: y, kind: 'rapid', pass: 0 })
+        stats.rapidLength += dist(cur, [startX, y])
+        const firstRun = ordered[0]
+        lines.push(`M4 S${sFor(firstRun.level)}`)
+        let x = startX
+        let feedSet = false
+        const go = (toX: number, s: number): void => {
+          const nx = clampX(toX)
+          if (Math.abs(nx - x) < 1e-6) return
+          lines.push(`G1 X${fmt(nx)}${feedSet ? '' : ` F${speed}`} S${s}`)
+          feedSet = true
+          stats.estSeconds += (Math.abs(nx - x) / speed) * 60
+          x = nx
+        }
+        for (const run of ordered) {
+          const a = xOf(ltr ? run.x0 : run.x1), b = xOf(ltr ? run.x1 : run.x0)
+          go(a, 0) // approche ou intervalle vide : laser à puissance nulle
+          const s = sFor(run.level)
+          const fromX = x
+          go(b, s)
+          const len = Math.abs(x - fromX)
+          if (len > 0) {
+            segments.push({ x0: fromX, y0: y, x1: x, y1: y, kind: 'engrave', pass })
+            stats.engraveLength += len
+          }
+        }
+        go(endX, 0)
+        cur = [x, y]
+        ltr = !ltr
+        if (lines.length > MAX_GCODE_LINES) { errors.push(`Programme trop long (plus de ${MAX_GCODE_LINES} lignes) pour « ${el.name} » : augmentez l'intervalle de gravure, réduisez les niveaux de gris ou la taille de l'image.`); return }
+      }
+      lines.push('M5')
+    }
+    stats.engravePasses = Math.max(stats.engravePasses, passes)
+  }
+  for (const el of imageEls) { emitRaster(el, inp.rasters![el.id], prof.engraving); if (errors.length) return result() }
   emitJob(engJob, prof.engraving)
   emitJob(cutJob, prof.cutting)
 
@@ -245,6 +323,16 @@ export function generateGcode(inp: GcodeInput): GcodeResult {
   }
   stats.estSeconds += (stats.rapidLength / Math.max(1, inp.rapidSpeed)) * 60
   stats.lineCount = lines.length
+  // Photos : un point par ligne de G-code. À 115 200 bauds (≈ 11 520 octets/s), l'envoi peut être plus lent que le mouvement :
+  // la machine attend alors les lignes et la gravure ralentit. On le dit au lieu de promettre une durée irréaliste.
+  if (imageEls.length) {
+    const bytes = lines.reduce((n, l) => n + l.length + 1, 0)
+    const serial = bytes / SERIAL_BYTES_PER_SECOND
+    if (serial > stats.estSeconds * 1.05) {
+      warnings.push(`La liaison série limite la vitesse : envoyer ${Math.round(bytes / 1000)} ko à 115 200 bauds prend au moins ${Math.ceil(serial / 60)} min, contre ${Math.ceil(stats.estSeconds / 60)} min de mouvement. Pour aller plus vite : intervalle plus grand, tramage ordonné ou seuil, image plus petite.`)
+      stats.estSeconds = serial
+    }
+  }
 
   // Limites : tout point doit rester dans la course de travail.
   const eps = 1e-6

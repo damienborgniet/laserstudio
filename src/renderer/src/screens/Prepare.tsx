@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignHorizontalSpaceBetween, AlignStartHorizontal, AlignStartVertical, AlignVerticalSpaceBetween, Copy, Eye, EyeOff, LayoutGrid, Link2, Link2Off, MoreVertical, Plus, Trash2, Box, RotateCw, Save, FilePlus2, Shapes, Undo2, Scissors, PenLine } from 'lucide-react'
+import { AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignHorizontalSpaceBetween, AlignStartHorizontal, AlignStartVertical, AlignVerticalSpaceBetween, Copy, Eye, EyeOff, LayoutGrid, Link2, Link2Off, MoreVertical, Plus, Trash2, Box, RotateCw, Save, FilePlus2, Shapes, Undo2, Scissors, PenLine, ImagePlus, SlidersHorizontal } from 'lucide-react'
 import { elementBox, sheetArea, usageEstimate, useStore, type AlignMode, type LaserElement } from '@/store'
 import { Btn, cx, IconBtn, NumField, Panel } from '@/components/ui'
 import { LaserControl } from '@/components/LaserControl'
@@ -8,6 +8,7 @@ import { cancelNesting, runNesting, STRATEGIES, undoNesting } from '@/lib/nestin
 import { guardUnsaved, useProjectUi } from '@/lib/projectUi'
 import { Workspace } from '@/components/Workspace'
 import { importFromDialog } from '@/lib/importFiles'
+import { pickImageFile, useImageWizard } from '@/lib/image/wizard'
 import { round, unionBox } from '@/lib/geometry'
 import { withRotation, withSize } from '@/lib/transform'
 
@@ -115,7 +116,7 @@ function ElementList(): JSX.Element {
     <Panel
       className="flex min-h-0 flex-1 flex-col"
       title={`Éléments (${elements.length})`}
-      actions={<IconBtn onClick={() => void importFromDialog()} title="Importer des SVG (Ctrl+O)" aria-label="Importer des SVG"><Plus size={17} /></IconBtn>}
+      actions={<div className="flex gap-0.5"><IconBtn onClick={pickImageFile} title="Graver une photo" aria-label="Importer une photo"><ImagePlus size={17} /></IconBtn><IconBtn onClick={() => void importFromDialog()} title="Importer des SVG (Ctrl+O)" aria-label="Importer des SVG"><Plus size={17} /></IconBtn></div>}
     >
       <ul className="min-h-0 flex-1 space-y-1 overflow-y-auto px-2 pb-2">
         {elements.length === 0 && <li className="px-2 py-6 text-center text-[12.5px] text-muted">Aucun élément. Importez des SVG pour commencer.</li>}
@@ -140,7 +141,7 @@ function ElementList(): JSX.Element {
                 <div className="fixed inset-0 z-30" onClick={() => setMenu(null)} />
                 <div className="fade-in absolute right-1 top-9 z-40 w-56 rounded-lg border border-line bg-panel2 p-1 shadow-panel">
                   <button className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left hover:bg-panel" onClick={() => (st().duplicate([el.id]), setMenu(null))}><Copy size={14} /> Dupliquer</button>
-                  <button className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left hover:bg-panel" onClick={async () => { setMenu(null); const ok = await pcall('saveTemplate', { name: el.name.replace(/\.svg$/i, ''), markup: el.markup, viewBox: el.viewBox, widthMm: el.w, heightMm: el.h }); if (ok !== undefined) st().notify('success', 'Modèle enregistré dans la Bibliothèque.') }}><Shapes size={14} /> Enregistrer comme modèle</button>
+                  {el.image ? <button className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left hover:bg-panel" onClick={() => { setMenu(null); useImageWizard.getState().openEdit(el) }}><SlidersHorizontal size={14} /> Réglages de la photo…</button> : <button className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left hover:bg-panel" onClick={async () => { setMenu(null); const ok = await pcall('saveTemplate', { name: el.name.replace(/\.svg$/i, ''), markup: el.markup, viewBox: el.viewBox, widthMm: el.w, heightMm: el.h }); if (ok !== undefined) st().notify('success', 'Modèle enregistré dans la Bibliothèque.') }}><Shapes size={14} /> Enregistrer comme modèle</button>}
                   <button className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-danger hover:bg-panel" onClick={() => (st().remove([el.id]), setMenu(null))}><Trash2 size={14} /> Supprimer</button>
                 </div>
               </>
@@ -253,7 +254,10 @@ function Inspector(): JSX.Element {
           <NumField label="Rotation" unit="°" digits={1} disabled={!single} value={single?.rotation ?? 0} onCommit={rotate} className="flex-1" />
           <IconBtn disabled={!single} onClick={() => rotate((single?.rotation ?? 0) + 90)} title="Pivoter de 90°" aria-label="Pivoter de 90°"><RotateCw size={16} /></IconBtn>
         </div>
-        <div>
+        {single?.image && (
+          <Btn className="w-full" icon={<SlidersHorizontal size={14} />} onClick={() => useImageWizard.getState().openEdit(single)}>Réglages de la photo…</Btn>
+        )}
+        {!single?.image && <div>
           <div className="mb-1 text-[11.5px] text-muted">Opération</div>
           <div className="grid grid-cols-2 gap-1 rounded-lg border border-line bg-bg/40 p-0.5">
             {([['cut', 'Découper', Scissors], ['engrave', 'Graver', PenLine]] as const).map(([op, label, Icon]) => {
@@ -266,7 +270,7 @@ function Inspector(): JSX.Element {
               )
             })}
           </div>
-        </div>
+        </div>}
         {sel.length > 1 && <p className="text-[11.5px] text-muted">X/Y déplacent le groupe. Taille et rotation : un seul élément à la fois.</p>}
       </div>
     </Panel>

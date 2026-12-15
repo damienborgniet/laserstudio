@@ -7,6 +7,7 @@
  * révision, date de modification UTC, empreinte du contenu et pierres tombales de suppression.
  */
 import type { Profile } from './materials'
+import type { ImageAsset } from './image'
 
 export const PROJECT_FORMAT = 'laserstudio-project'
 export const PROJECT_EXT = 'laserstudio'
@@ -31,6 +32,8 @@ export interface ProjectElementDoc {
   /** Découper le contour (défaut) ou graver (remplissage des formes fermées, lignes pour les tracés ouverts). */
   operation: 'cut' | 'engrave'
   visible: boolean
+  /** Photo à graver en trame (le markup n'est alors qu'un cadre de remplacement). */
+  image?: ImageAsset
 }
 
 export interface ProjectDoc {

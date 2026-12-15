@@ -171,7 +171,11 @@ export class EmulatorTransport implements Transport {
       if (gy) this.offY = this.y - parseFloat(gy[1])
       return this.out('ok\r\n')
     }
-    let tx = this.x, ty = this.y, motion = false
+    // Position PLANIFIÉE (fin du dernier bloc en file), comme GRBL : un axe non précisé garde sa valeur modale,
+    // même si la tête n'a pas encore fini les mouvements précédents.
+    const tail = this.planner[this.planner.length - 1]
+    const px = tail ? tail.x : this.x, py = tail ? tail.y : this.y
+    let tx = px, ty = py, motion = false
     for (const w of line.toUpperCase().match(/[A-Z][-+]?\d*\.?\d*/g) ?? []) {
       const c = w[0], v = parseFloat(w.slice(1))
       if (c === 'G') {
@@ -185,13 +189,13 @@ export class EmulatorTransport implements Transport {
         else if (v === 8) this.air = true
         else if (v === 9) this.air = false
         else if (![2, 7].includes(v)) return this.out('error:20\r\n')
-      } else if (c === 'X') tx = this.modal.absolute ? v + this.offX : this.x + v
-      else if (c === 'Y') ty = this.modal.absolute ? v + this.offY : this.y + v
+      } else if (c === 'X') tx = this.modal.absolute ? v + this.offX : px + v
+      else if (c === 'Y') ty = this.modal.absolute ? v + this.offY : py + v
       else if (c === 'F') this.feed = v
       else if (c === 'S') this.spindle = v
       else if (!['Z', 'N', 'P', 'L', 'I', 'J', 'K', 'R'].includes(c)) return this.out('error:1\r\n')
     }
-    if (motion && (tx !== this.x || ty !== this.y)) {
+    if (motion && (tx !== px || ty !== py)) {
       if (tx < 0 || ty < 0 || tx > 400 || ty > 415) return this.out('error:15\r\n')
       this.planner.push({ x: tx, y: ty })
       this.runNext()

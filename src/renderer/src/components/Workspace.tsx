@@ -5,6 +5,7 @@ import { boxInside, niceStep, round, unionBox } from '@/lib/geometry'
 import { withRotation, withSize } from '@/lib/transform'
 import { importDropped, importFromDialog } from '@/lib/importFiles'
 import { cx, IconBtn } from './ui'
+import { ImageLayer } from './ImageLayer'
 
 const RULER = 22
 const PX_PER_MM_100 = 96 / 25.4
@@ -270,13 +271,14 @@ export function Workspace(): JSX.Element {
               const out = !boxInside(elementBox(el), area)
               return (
                 <g key={el.id} transform={`translate(${el.x + el.w / 2} ${el.y + el.h / 2}) rotate(${el.rotation}) translate(${-el.w / 2} ${-el.h / 2})`}>
+                  {el.image && <ImageLayer el={el} />}
                   <svg
                     width={el.w}
                     height={el.h}
                     viewBox={`${el.viewBox.x} ${el.viewBox.y} ${el.viewBox.w} ${el.viewBox.h}`}
                     preserveAspectRatio="none"
                     overflow="visible"
-                    className={out ? 'shape-ink shape-out' : 'shape-ink'}
+                    className={cx('shape-ink', out && 'shape-out', el.image && 'shape-image')}
                     pointerEvents="none"
                     dangerouslySetInnerHTML={{ __html: el.markup }}
                   />

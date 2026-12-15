@@ -8,6 +8,7 @@ import { Files } from './screens/Files'
 import { Library } from './screens/Library'
 import { TopBar } from './components/TopBar'
 import { Toasts } from './components/ui'
+import { ImageWizard } from './components/ImageWizard'
 import { Prepare } from './screens/Prepare'
 import { Materials } from './screens/Materials'
 import { Cut } from './screens/Cut'
@@ -37,6 +38,7 @@ export default function App(): JSX.Element {
         {screen === 'library' && <Library />}
       </main>
       <ProjectDialogs />
+      <ImageWizard />
       <Toasts />
     </div>
   )
