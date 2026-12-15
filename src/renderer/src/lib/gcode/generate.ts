@@ -13,6 +13,7 @@ import type { LaserElement, MaterialSheet } from '@/store'
 import { isCuttingSet, isEngravingSet, type ActiveProfileLike } from './profile'
 import { elementGeometry, type Stroke } from '../trace'
 import { rowRuns } from '@shared/image'
+import { rotatedAabb } from '../geometry'
 import type { Raster } from '../image/raster'
 
 export type SegmentKind = 'rapid' | 'cut' | 'engrave'
@@ -158,6 +159,9 @@ export function generateGcode(inp: GcodeInput): GcodeResult {
   const lines: string[] = []
   const segments: Segment[] = []
   const els = inp.elements.filter((e) => e.visible)
+  // Une pièce qui dépasse la plaque serait découpée dans le vide : on le signale (c'est le cas des pièces mises de côté par l'imbrication).
+  const off = els.filter((e) => { const b = rotatedAabb(e); return b.x < -1e-6 || b.y < -1e-6 || b.x + b.w > inp.sheet.width + 1e-6 || b.y + b.h > inp.sheet.height + 1e-6 })
+  if (off.length) warnings.push(`${off.length} pièce(s) dépassent de la plaque (${off.slice(0, 3).map((e) => e.name).join(', ')}${off.length > 3 ? '…' : ''}) : elles seraient découpées hors du matériau. Rentrez-les sur la plaque, masquez-les ou supprimez-les avant de lancer.`)
   const result = (): GcodeResult => ({ lines, segments, stats, warnings, errors })
 
   if (!els.length) { errors.push('Aucun élément visible : rien à générer.'); return result() }
@@ -198,7 +202,8 @@ export function generateGcode(inp: GcodeInput): GcodeResult {
       stats.engraveShapes++
     } else {
       const d = depths(g.rings)
-      cutJob.items.push(...g.rings.map((pts, i) => ({ pts, closed: true, depth: d[i] })), ...g.open.map((pts) => ({ pts, closed: false, depth: 0 })))
+      // Un trait ouvert à l'intérieur d'un contour (fentes d'une charnière souple) se coupe comme un trou, avant le contour extérieur.
+      cutJob.items.push(...g.rings.map((pts, i) => ({ pts, closed: true, depth: d[i] })), ...g.open.map((pts) => ({ pts, closed: false, depth: g.rings.reduce((n, r) => (pointInRing(pts[0], r) ? n + 1 : n), 0) })))
       stats.cutShapes++
     }
   }

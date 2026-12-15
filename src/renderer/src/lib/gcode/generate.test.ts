@@ -66,6 +66,35 @@ describe('génération de G-code', () => {
     expect(r.stats.cutLength).toBeCloseTo(160 + 40, 3)
   })
 
+  it('coupe un trait ouvert placé à l’intérieur d’un contour (fentes de charnière) avant le contour extérieur', () => {
+    const markup = '<path d="M0 0L40 0L40 40L0 40Z"/><path fill="none" d="M10 20L30 20"/>'
+    const r = generateGcode(input({ elements: [el({ id: 'a', markup, viewBox: { x: 0, y: 0, w: 40, h: 40 }, w: 40, h: 40, x: 50, y: 20 })] }))
+    expect(r.errors).toEqual([])
+    const cuts = r.segments.filter((s) => s.kind === 'cut')
+    // la fente (30 mm de long à mi-hauteur de la pièce, X 60..80) se coupe d'abord : le premier tracé est à l'intérieur de la pièce
+    const first = cuts[0]
+    expect(first.x0).toBeGreaterThan(50 + 5)
+    expect(first.x0).toBeLessThan(90 - 5)
+    expect(r.stats.cutLength).toBeCloseTo(160 + 20, 3)
+  })
+
+  it('signale les pièces qui dépassent de la plaque (découpées hors du matériau), pas celles qui sont dedans', () => {
+    const inside = generateGcode(input({ elements: [el({ id: 'a', x: 10, y: 10 })] }))
+    expect(inside.warnings.join(' ')).not.toMatch(/dépassent de la plaque/)
+    const edge = generateGcode(input({ elements: [el({ id: 'b', x: 180, y: 80 })] })) // 180 + 20 = 200 = bord de la plaque : dedans
+    expect(edge.warnings.join(' ')).not.toMatch(/dépassent de la plaque/)
+    const out = generateGcode(input({ elements: [el({ id: 'c', name: 'Pièce parquée', x: 250, y: 10 }), el({ id: 'd', x: 10, y: 10 })] }))
+    expect(out.errors).toEqual([])
+    expect(out.warnings.join(' ')).toMatch(/1 pièce\(s\) dépassent de la plaque \(Pièce parquée\)/)
+  })
+
+  it('un trait ouvert hors de tout contour reste coupé à son tour, sans passer avant', () => {
+    const markup = '<path d="M0 0L10 0L10 10L0 10Z"/><path fill="none" d="M30 0L40 0"/>'
+    const r = generateGcode(input({ elements: [el({ id: 'a', markup, viewBox: { x: 0, y: 0, w: 40, h: 10 }, w: 40, h: 10, x: 50, y: 20 })] }))
+    expect(r.errors).toEqual([])
+    expect(r.stats.cutLength).toBeCloseTo(40 + 10, 3)
+  })
+
   it('grave en remplissage avant de découper, avec l’intervalle demandé', () => {
     const r = generateGcode(input({ elements: [el({ id: 'e', operation: 'engrave' }), el({ id: 'c', x: 100 })] }))
     expect(r.errors).toEqual([])

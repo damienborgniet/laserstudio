@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignHorizontalSpaceBetween, AlignStartHorizontal, AlignStartVertical, AlignVerticalSpaceBetween, Copy, Eye, EyeOff, LayoutGrid, Link2, Link2Off, MoreVertical, Plus, Trash2, Box, RotateCw, Save, FilePlus2, Shapes, Undo2, Scissors, PenLine, ImagePlus, SlidersHorizontal } from 'lucide-react'
+import { AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignHorizontalSpaceBetween, AlignStartHorizontal, AlignStartVertical, AlignVerticalSpaceBetween, Copy, Eye, EyeOff, LayoutGrid, Link2, Link2Off, MoreVertical, Plus, Trash2, Box, RotateCw, Save, FilePlus2, Shapes, Undo2, Scissors, PenLine, ImagePlus, SlidersHorizontal, PackagePlus } from 'lucide-react'
 import { elementBox, sheetArea, usageEstimate, useStore, type AlignMode, type LaserElement } from '@/store'
 import { Btn, cx, IconBtn, NumField, Panel } from '@/components/ui'
 import { LaserControl } from '@/components/LaserControl'
@@ -9,6 +9,7 @@ import { guardUnsaved, useProjectUi } from '@/lib/projectUi'
 import { Workspace } from '@/components/Workspace'
 import { importFromDialog } from '@/lib/importFiles'
 import { pickImageFile, useImageWizard } from '@/lib/image/wizard'
+import { useBoxWizard } from '@/lib/boxes/wizard'
 import { round, unionBox } from '@/lib/geometry'
 import { withRotation, withSize } from '@/lib/transform'
 
@@ -116,10 +117,10 @@ function ElementList(): JSX.Element {
     <Panel
       className="flex min-h-0 flex-1 flex-col"
       title={`Éléments (${elements.length})`}
-      actions={<div className="flex gap-0.5"><IconBtn onClick={pickImageFile} title="Graver une photo" aria-label="Importer une photo"><ImagePlus size={17} /></IconBtn><IconBtn onClick={() => void importFromDialog()} title="Importer des SVG (Ctrl+O)" aria-label="Importer des SVG"><Plus size={17} /></IconBtn></div>}
+      actions={<div className="flex gap-0.5"><IconBtn onClick={() => useBoxWizard.getState().show()} title="Créer une boîte" aria-label="Créer une boîte"><PackagePlus size={17} /></IconBtn><IconBtn onClick={pickImageFile} title="Graver une photo" aria-label="Importer une photo"><ImagePlus size={17} /></IconBtn><IconBtn onClick={() => void importFromDialog()} title="Importer des SVG (Ctrl+O)" aria-label="Importer des SVG"><Plus size={17} /></IconBtn></div>}
     >
       <ul className="min-h-0 flex-1 space-y-1 overflow-y-auto px-2 pb-2">
-        {elements.length === 0 && <li className="px-2 py-6 text-center text-[12.5px] text-muted">Aucun élément. Importez des SVG pour commencer.</li>}
+        {elements.length === 0 && <li className="px-2 py-6 text-center text-[12.5px] text-muted">Aucun élément. Importez des SVG, une photo, ou créez une boîte.</li>}
         {elements.map((el) => (
           <li key={el.id} className="relative">
             <div

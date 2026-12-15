@@ -208,3 +208,17 @@ Le Falcon 2 est un laser de classe 4. Ne jamais le laisser sans surveillance ; l
   - La durée est une estimation (longueur / vitesse, ou débit série si plus lent).
   - Une photo se grave toujours (pas de découpe de son cadre) ; elle ne peut pas être enregistrée comme modèle de la Bibliothèque.
   - Une seule photo à la fois dans l'assistant.
+
+## Création de boîtes
+
+Bouton « Créer une boîte » (icône boîte) du panneau Éléments de l'écran Préparer.
+
+- **Réglages :** dimensions intérieures (volume utile) ou extérieures, épaisseur du matériau (reprise du matériau choisi en un clic), trait de laser, largeur des doigts, type de couvercle. Quatre modèles de départ (petite boîte, rangement ouvert, coffret à charnière, boîte fermée) ; les derniers réglages sont mémorisés.
+- **Couvercles :** sans couvercle, fermé (assemblé par doigts comme le fond), posé à rebord (plaque pleine + rebord intérieur qui la centre, jeu réglable), ou à **charnière souple** (zone fendue qui se plie, d'un seul tenant avec la face arrière ; longueur de zone, de fente, pont et pas réglables).
+- **Assemblage :** les doigts sont calculés sur chaque arête avec un nombre impair de segments, de sorte qu'aucun coin n'est revendiqué deux fois. Le fond et le couvercle fermé se placent à l'intérieur des quatre parois. Le trait de laser est compensé : les languettes grossissent et les encoches rétrécissent de la valeur du trait, pour un assemblage serré.
+- **Aperçus en direct :** pièces à plat (avec leurs dimensions) et boîte assemblée. Les erreurs (boîte trop petite, doigts plus fins que le trait) bloquent l'ajout et les avertissements (doigts très courts, plaque presque pleine, charnière) sont affichés.
+- **Ajout :** chaque pièce devient un élément « Boîte · … » à découper, à sa **taille exacte** (jamais réduite : une pièce réduite ne s'assemblerait plus). Si une pièce ne tient pas sur la plaque, même tournée, l'ajout est refusé. Les pièces sont rangées ensuite par l'imbrication automatique (case à cocher), en une seule étape d'annulation.
+- **Vérifié :** les contours sont testés par un assemblage en 3D (aucun chevauchement, coque complète, cavité vide) pour les couvercles sans, fermé et à rebord, avec plusieurs dimensions et épaisseurs, et pour les parois et le fond de la version à charnière. La longueur dépliée de la charnière correspond à la boîte repliée.
+- **Non vérifié sur de vraies planches :** le serrage réel dépend du trait de laser de votre machine et du matériau. Mesurez le trait sur une chute (découpez un carré de 20 mm : trait = 20 − mesure) et testez un assemblage avant la pièce entière. Une charnière souple dépend de l'épaisseur, du sens du fil et de l'essence : à valider sur une chute, un bois qui ne plie pas se casse. Les coins arrière du couvercle à charnière restent ouverts sur la longueur de la zone souple.
+- **Pas disponible :** coins arrondis, séparations intérieures, autres assemblages (queues d'aronde, tenons), couvercle coulissant.
+- **Fentes de charnière :** le générateur de G-code coupe un trait ouvert placé à l'intérieur d'un contour avant le contour extérieur, comme un trou. Il signale aussi les pièces qui dépassent de la plaque (par exemple celles mises de côté par l'imbrication), qui seraient sinon découpées hors du matériau.

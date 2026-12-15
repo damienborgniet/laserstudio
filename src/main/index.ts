@@ -99,6 +99,8 @@ let database: DatabaseService | undefined
 let laser: LaserService | undefined
 
 void app.whenReady().then(() => {
+  // Identité Windows propre à l'application : sans elle, la barre des tâches regroupe la fenêtre sous « Electron » et garde son icône.
+  if (process.platform === 'win32') app.setAppUserModelId('lu.laserstudio.app')
   // Seule la caméra (vidéo, sans micro) est autorisée, et seulement pour les pages de l'application elle-même.
   const isAppUrl = (u: string): boolean => u.startsWith('file://') || (!!process.env['ELECTRON_RENDERER_URL'] && u.startsWith(process.env['ELECTRON_RENDERER_URL']))
   session.defaultSession.setPermissionRequestHandler((_wc, permission, callback, details) => {
