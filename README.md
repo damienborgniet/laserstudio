@@ -10,7 +10,7 @@ Electron + React + TypeScript + Vite + Tailwind CSS + Lucide.
 | 1 | Architecture, design, 3 écrans de référence (données fictives signalées), navigation | Faite |
 | 2 | Éditeur SVG : import (dialogue + glisser-déposer), dimensions réelles en mm, sélection, déplacement, rotation, redimensionnement, alignement, zoom/pan, annuler/rétablir | Faite |
 | 3 | Matériaux + SQLite (réglages fabricant Creality 22W préchargés, source « fabricant ») | Faite |
-| 4 | Imbrication automatique | À faire (le bouton est visible mais inactif) |
+| 4 | Imbrication automatique (3 stratégies, rotations, espacement, annulation) | Faite |
 | 5 | Projets (.laserstudio), écran Fichiers, Bibliothèque, sauvegarde auto et récupération | Faite |
 | 6 | Communication USB série (Falcon 2 / GRBL) | À faire |
 | 7 | Génération et aperçu G-code | À faire |
@@ -68,6 +68,14 @@ src/renderer  interface React (store Zustand, écrans, éditeur SVG)
 ```
 
 Sécurité Electron : `contextIsolation` activé, `nodeIntegration` désactivé, `sandbox` activé, CSP stricte, navigation externe bloquée. Le renderer n'accédera jamais directement au port série (phase 6).
+
+## Imbrication automatique
+
+- Algorithme à grille d'occupation : chaque pièce est rasterisée d'après son vrai contour (courbes aplaties à 0,02 mm), à chaque rotation autorisée ; les pièces déjà posées sont élargies de l'espacement (distance exacte), puis chaque pièce prend la première position libre, haut-gauche d'abord.
+- Stratégies : **économiser la matière** (rotations de 90°, 45° puis 15°, garde la disposition la plus compacte), **réduire le temps de coupe** (quarts de tour, garde la disposition aux déplacements à vide estimés les plus courts), **garder les orientations** (positions seules).
+- Garanties testées : aucun chevauchement, distance entre pièces ≥ espacement (+ 0,1 mm de sécurité), boîte de chaque élément, rotation comprise, dans la zone utilisable (marge comprise).
+- Limites : les trous d'une pièce sont comptés pleins (rien n'est posé dedans) ; la précision est celle de la grille (0,5 mm sur une plaque courante) ; les SVG avec `<use>` ou du texte n'ont pas de contour lisible et sont traités comme leur rectangle (signalé). Les pièces impossibles à placer sont rangées à droite de la plaque, en rouge.
+- Annulation : Ctrl+Z ou « Annuler » dans le résultat.
 
 ## Projets et synchronisation future
 

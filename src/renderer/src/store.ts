@@ -1,9 +1,20 @@
 import { create } from 'zustand'
 import type { ParsedSvg } from './lib/svg'
 import type { ActiveProfile, ProjectDoc } from '@shared/projects'
+import type { NestSummary } from './lib/nesting/run'
+import type { Strategy } from './lib/nesting/nest'
 import { boxesOverlap, rotatedAabb, shiftInto, unionBox, usableArea, round, type Box } from './lib/geometry'
 
 export type Screen = 'prepare' | 'materials' | 'cut' | 'files' | 'library'
+export interface NestingState {
+  strategy: Strategy
+  running: boolean
+  progress: string
+  result: NestSummary | null
+  /** Positions avant imbrication, pour revenir en arrière. */
+  before: Record<string, { x: number; y: number; rotation: number }> | null
+}
+
 export type Tool = 'select' | 'hand'
 
 export type { ActiveProfile }
@@ -63,11 +74,13 @@ interface State extends Snapshot {
   toasts: Toast[]
   activeProfile: ActiveProfile | null
   project: ProjectInfo
+  nesting: NestingState
   past: Snapshot[]
   future: Snapshot[]
 
   setActiveProfile: (a: ActiveProfile | null) => void
   setProject: (p: Partial<ProjectInfo>) => void
+  setNesting: (p: Partial<NestingState>) => void
   /** Remplace tout le travail courant par un document (ouverture, nouveau projet, récupération). */
   loadDoc: (doc: ProjectDoc | null, id?: number | null, dirty?: boolean) => void
   setScreen: (s: Screen) => void
@@ -130,11 +143,13 @@ export const useStore = create<State>((set, get) => {
     toasts: [],
     activeProfile: null,
     project: newProjectInfo(),
+    nesting: { strategy: 'material', running: false, progress: '', result: null, before: null },
     past: [],
     future: [],
 
     setActiveProfile: (activeProfile) => set({ activeProfile }),
     setProject: (p) => set((s) => ({ project: { ...s.project, ...p } })),
+    setNesting: (p) => set((s) => ({ nesting: { ...s.nesting, ...p } })),
     loadDoc: (doc, id = null, dirty = false) =>
       set((s) => ({
         elements: doc ? doc.elements : [],
@@ -144,6 +159,7 @@ export const useStore = create<State>((set, get) => {
         activeProfile: doc ? doc.material : s.activeProfile,
         past: [],
         future: [],
+        nesting: { ...s.nesting, running: false, progress: '', result: null, before: null },
         project: doc ? { id, uuid: doc.uuid, name: doc.name, createdAt: doc.createdAt, revision: doc.revision, dirty, savedAt: dirty ? null : doc.modifiedAt } : newProjectInfo()
       })),
     setScreen: (screen) => set({ screen }),

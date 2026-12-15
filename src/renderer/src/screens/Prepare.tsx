@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
-import { AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignHorizontalSpaceBetween, AlignStartHorizontal, AlignStartVertical, AlignVerticalSpaceBetween, Copy, Eye, EyeOff, LayoutGrid, Link2, Link2Off, MoreVertical, Plus, Trash2, Box, RotateCw, Save, FilePlus2, Shapes } from 'lucide-react'
+import { AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignHorizontalSpaceBetween, AlignStartHorizontal, AlignStartVertical, AlignVerticalSpaceBetween, Copy, Eye, EyeOff, LayoutGrid, Link2, Link2Off, MoreVertical, Plus, Trash2, Box, RotateCw, Save, FilePlus2, Shapes, Undo2 } from 'lucide-react'
 import { elementBox, sheetArea, usageEstimate, useStore, type AlignMode, type LaserElement } from '@/store'
 import { Btn, cx, IconBtn, NumField, Panel } from '@/components/ui'
 import { newProject, pcall, saveProject } from '@/lib/projects'
+import { cancelNesting, runNesting, STRATEGIES, undoNesting } from '@/lib/nesting/run'
 import { guardUnsaved, useProjectUi } from '@/lib/projectUi'
 import { Workspace } from '@/components/Workspace'
 import { importFromDialog } from '@/lib/importFiles'
@@ -19,10 +20,10 @@ export function Prepare(): JSX.Element {
         <SheetPanel />
       </div>
       <Workspace />
-      <div className="flex min-h-0 flex-col gap-3">
+      <div className="flex min-h-0 flex-col gap-3 overflow-y-auto">
         <Inspector />
         <AlignPanel />
-        <NestingButton />
+        <NestingPanel />
       </div>
     </div>
   )
@@ -281,14 +282,69 @@ function AlignPanel(): JSX.Element {
   )
 }
 
-function NestingButton(): JSX.Element {
-  const notify = useStore((s) => s.notify)
+const fmtMm2 = (v: number): string => `${Math.round(v).toLocaleString('fr-FR')} mm²`
+
+function NestingPanel(): JSX.Element {
+  const nesting = useStore((s) => s.nesting)
+  const setNesting = useStore((s) => s.setNesting)
+  const count = useStore((s) => s.elements.filter((e) => e.visible).length)
+  const r = nesting.result
+  const pct = r ? (r.usedArea / r.usableArea) * 100 : 0
   return (
-    <div className="mt-auto">
-      <Btn variant="primary" className="h-11 w-full text-[13.5px] tracking-wide" icon={<LayoutGrid size={17} />} onClick={() => notify('info', "L'imbrication automatique sera développée en phase 4. Aucune pièce n'a été déplacée.")} title="Phase 4 — pas encore disponible">
+    <div className="mt-auto space-y-2">
+      {r && (
+        <Panel title="Résultat de l'imbrication" actions={<button onClick={undoNesting} className="flex items-center gap-1 text-[12px] text-muted hover:text-ink" title="Revenir à la disposition précédente"><Undo2 size={13} /> Annuler</button>}>
+          <dl className="space-y-1.5 px-3.5 pb-3 text-[12.5px]">
+            <Stat label="Pièces disposées" value={`${r.placed} / ${r.total}`} warn={r.placed < r.total} />
+            <Stat label="Surface des pièces" value={`${fmtMm2(r.usedArea)} · ${pct.toFixed(1).replace('.', ',')} %`} />
+            <Stat label="Surface restante" value={fmtMm2(Math.max(0, r.usableArea - r.usedArea))} />
+            {r.strategy === 'time' && <Stat label="Déplacements à vide" value={`≈ ${Math.round(r.travel)} mm (estimation)`} />}
+          </dl>
+          {r.unplaced.length > 0 && (
+            <div className="mx-3.5 mb-3 rounded-lg border border-danger/50 bg-danger/10 px-2.5 py-2 text-[12px] text-[#f2a0a0]">
+              Impossible à placer : {r.unplaced.join(', ')}. Rangées à droite de la plaque.
+            </div>
+          )}
+          {r.approximated.length > 0 && <p className="mx-3.5 mb-3 text-[11.5px] text-warn">Contour illisible, rectangle utilisé : {r.approximated.join(', ')}.</p>}
+          <p className="border-t border-line px-3.5 py-2 text-[11px] leading-snug text-muted">
+            Surface calculée d'après les contours (trous comptés pleins). Précision de la grille : {String(r.cell).replace('.', ',')} mm ; espacement respecté. Calculé en {(r.ms / 1000).toFixed(1).replace('.', ',')} s.
+          </p>
+        </Panel>
+      )}
+      <div className="space-y-1" role="radiogroup" aria-label="Stratégie d'imbrication">
+        {STRATEGIES.map((st) => (
+          <button
+            key={st.id}
+            role="radio"
+            aria-checked={nesting.strategy === st.id}
+            disabled={nesting.running}
+            title={st.hint}
+            onClick={() => setNesting({ strategy: st.id })}
+            className={cx('flex w-full items-center gap-2 rounded-lg border px-2.5 py-1.5 text-left text-[12.5px] transition-colors disabled:opacity-50', nesting.strategy === st.id ? 'border-accent/70 bg-accent/10 text-ink' : 'border-line text-muted hover:text-ink')}
+          >
+            <span className={cx('size-3 rounded-full border', nesting.strategy === st.id ? 'border-accent bg-accent' : 'border-muted')} />
+            {st.label}
+          </button>
+        ))}
+      </div>
+      <Btn variant="primary" className="h-11 w-full text-[13.5px] tracking-wide" icon={<LayoutGrid size={17} />} loading={nesting.running} disabled={count === 0} onClick={() => void runNesting(nesting.strategy)}>
         IMBRICATION AUTOMATIQUE
       </Btn>
-      <p className="mt-1.5 text-center text-[11px] text-muted">Phase 4 · pas encore disponible</p>
+      {nesting.running ? (
+        <div className="flex items-center justify-between text-[11.5px] text-muted">
+          <span className="truncate">{nesting.progress}</span>
+          <button className="ml-2 shrink-0 text-ink underline" onClick={cancelNesting}>Arrêter</button>
+        </div>
+      ) : (
+        <p className="text-center text-[11px] text-muted">{count === 0 ? 'Importez des SVG pour commencer.' : 'Annulable : Ctrl+Z ou « Annuler » dans le résultat.'}</p>
+      )}
     </div>
   )
 }
+
+const Stat = ({ label, value, warn }: { label: string; value: string; warn?: boolean }): JSX.Element => (
+  <div className="flex items-baseline justify-between gap-3">
+    <dt className="text-muted">{label}</dt>
+    <dd className={cx('text-right font-medium tabular-nums', warn && 'text-warn')}>{value}</dd>
+  </div>
+)
