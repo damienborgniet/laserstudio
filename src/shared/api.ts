@@ -1,6 +1,7 @@
 /** Contrat IPC entre le renderer et le process principal (exposé par le preload). */
 import type { MaterialsApi } from './materials'
 import type { ProjectsApi } from './projects'
+import type { LaserApi } from './laser'
 
 export interface OpenedFile {
   name: string
@@ -12,12 +13,15 @@ export interface AtelierApi {
   openSvgFiles(): Promise<OpenedFile[]>
   materials: MaterialsApi
   projects: ProjectsApi
+  laser: LaserApi
 }
 
 export const IPC = {
   openSvgFiles: 'files:open-svg',
   materials: 'materials:invoke',
-  projects: 'projects:invoke'
+  projects: 'projects:invoke',
+  laser: 'laser:invoke',
+  laserSnapshot: 'laser:snapshot'
 } as const
 
 /** Méthodes de MaterialsApi autorisées via IPC (liste blanche). */
@@ -32,6 +36,12 @@ export const PROJECT_METHODS = [
   'list', 'open', 'save', 'rename', 'duplicate', 'remove', 'toggleFavorite', 'exportProject', 'importProject',
   'writeRecovery', 'readRecovery', 'clearRecovery', 'setDirty', 'listTemplates', 'saveTemplate', 'renameTemplate', 'deleteTemplate'
 ] as const
+
+/** Méthodes de LaserApi appelables via IPC (liste blanche). Aucune commande de mouvement n'est exposée à l'interface. */
+export const LASER_METHODS = ['listPorts', 'connect', 'disconnect', 'snapshot', 'jog', 'goTo', 'setOrigin', 'trace', 'setAir', 'stop'] as const
+
+/** Vitesses de liaison acceptées. */
+export const BAUD_RATES = [9600, 19200, 38400, 57600, 115200, 230400, 250000, 460800] as const
 
 /** Préfixe des messages d'erreur destinés à l'utilisateur. */
 export const USER_ERR = 'ATELIER_ERR:'

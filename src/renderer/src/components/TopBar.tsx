@@ -3,6 +3,10 @@ import { Box, Crosshair, FolderOpen, Library, Scissors, Settings, Layers } from 
 import { useStore, type Screen } from '@/store'
 import { LogoMark } from './Logo'
 import { Btn, cx, Modal, NumField, Notice } from './ui'
+import { useLaser } from '@/lib/laser'
+import { STATUS_LABEL, type MachineStatus } from '@shared/laser'
+
+const DOT: Record<MachineStatus, string> = { disconnected: 'bg-muted', connected: 'bg-warn', ready: 'bg-accent', running: 'bg-accent animate-pulse', paused: 'bg-warn', error: 'bg-danger' }
 
 const TABS: Array<{ id: Screen; label: string; icon: JSX.Element }> = [
   { id: 'prepare', label: 'Préparer', icon: <Crosshair size={16} /> },
@@ -17,6 +21,8 @@ export function TopBar(): JSX.Element {
   const setScreen = useStore((s) => s.setScreen)
   const [settings, setSettings] = useState(false)
   const project = useStore((st) => st.project)
+  const snap = useLaser((l) => l.snap)
+  const status: MachineStatus = snap?.status ?? 'disconnected'
   return (
     <header
       className="app-drag flex h-14 shrink-0 items-center justify-between border-b border-line bg-bg pl-4"
@@ -50,14 +56,17 @@ export function TopBar(): JSX.Element {
           {project.dirty && <span className="mr-1 text-warn">●</span>}
           {project.name}
         </button>
-        {/* État réel : aucun port série n'est ouvert avant la phase 6. */}
-        <div className="flex items-center gap-2 rounded-lg border border-line bg-panel px-3 py-1.5" title="La communication USB sera disponible en phase 6.">
-          <span className="size-2 rounded-full bg-muted" />
+        <button
+          onClick={() => setScreen('cut')}
+          className="flex items-center gap-2 rounded-lg border border-line bg-panel px-3 py-1.5 text-left transition-colors hover:border-accent/60"
+          title={snap?.lastError ?? 'Ouvrir le pilotage de la machine'}
+        >
+          <span className={cx('size-2 rounded-full', DOT[status])} />
           <div className="leading-tight">
-            <div className="text-[12px] font-medium">Falcon 2 (22W)</div>
-            <div className="text-[11px] text-muted">Non connecté</div>
+            <div className="text-[12px] font-medium">Falcon 2 (22W){snap?.port?.simulated && <span className="ml-1.5 rounded bg-warn/20 px-1 text-[10px] font-semibold text-warn">SIMULATION</span>}</div>
+            <div className="text-[11px] text-muted">{STATUS_LABEL[status]}</div>
           </div>
-        </div>
+        </button>
         <button onClick={() => setSettings(true)} className="grid size-9 place-items-center rounded-lg text-muted transition-colors hover:bg-panel2 hover:text-ink" aria-label="Paramètres" title="Paramètres">
           <Settings size={18} />
         </button>

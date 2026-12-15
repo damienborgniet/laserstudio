@@ -6,6 +6,9 @@ import { DatabaseService } from './services/DatabaseService'
 import { MaterialService } from './services/MaterialService'
 import { registerMaterialsIpc } from './materialsIpc'
 import { registerProjectsIpc } from './projectsIpc'
+import { registerLaserIpc } from './laserIpc'
+import { LaserService } from './services/LaserService'
+import { SerialService } from './services/SerialService'
 import { ProjectService, RecoveryStore } from './services/ProjectService'
 
 const MAX_SVG_BYTES = 20 * 1024 * 1024
@@ -89,6 +92,7 @@ ipcMain.handle(IPC.openSvgFiles, async (event): Promise<OpenedFile[]> => {
 })
 
 let database: DatabaseService | undefined
+let laser: LaserService | undefined
 
 void app.whenReady().then(() => {
   try {
@@ -100,13 +104,19 @@ void app.whenReady().then(() => {
     app.quit()
     return
   }
+  // L'émulateur GRBL n'existe que si on l'active explicitement (développement) ; l'interface le signale toujours.
+  laser = new LaserService(new SerialService(process.env['LASERSTUDIO_SIM'] === '1'))
+  registerLaserIpc(laser)
   createWindow()
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow()
   })
 })
 
-app.on('before-quit', () => database?.close())
+app.on('before-quit', () => {
+  void laser?.disconnect().catch(() => undefined)
+  database?.close()
+})
 
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit()

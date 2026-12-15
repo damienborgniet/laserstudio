@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignHorizontalSpaceBetween, AlignStartHorizontal, AlignStartVertical, AlignVerticalSpaceBetween, Copy, Eye, EyeOff, LayoutGrid, Link2, Link2Off, MoreVertical, Plus, Trash2, Box, RotateCw, Save, FilePlus2, Shapes, Undo2 } from 'lucide-react'
 import { elementBox, sheetArea, usageEstimate, useStore, type AlignMode, type LaserElement } from '@/store'
 import { Btn, cx, IconBtn, NumField, Panel } from '@/components/ui'
+import { LaserControl } from '@/components/LaserControl'
 import { newProject, pcall, saveProject } from '@/lib/projects'
 import { cancelNesting, runNesting, STRATEGIES, undoNesting } from '@/lib/nesting/run'
 import { guardUnsaved, useProjectUi } from '@/lib/projectUi'
@@ -24,6 +25,7 @@ export function Prepare(): JSX.Element {
         <Inspector />
         <AlignPanel />
         <NestingPanel />
+        <LaserControl />
       </div>
     </div>
   )

@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { useStore } from './store'
 import { startProjectTracking, saveProject } from './lib/projects'
+import { startLaserTracking } from './lib/laser'
 import { useProjectUi } from './lib/projectUi'
 import { ProjectDialogs } from './components/ProjectDialogs'
 import { Files } from './screens/Files'
@@ -15,6 +16,7 @@ export default function App(): JSX.Element {
   const screen = useStore((s) => s.screen)
   useEffect(() => {
     startProjectTracking()
+    startLaserTracking()
     const onKey = (e: KeyboardEvent): void => {
       if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== 's') return
       e.preventDefault()

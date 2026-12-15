@@ -12,7 +12,7 @@ Electron + React + TypeScript + Vite + Tailwind CSS + Lucide.
 | 3 | Matériaux + SQLite (réglages fabricant Creality 22W préchargés, source « fabricant ») | Faite |
 | 4 | Imbrication automatique (3 stratégies, rotations, espacement, annulation) | Faite |
 | 5 | Projets (.laserstudio), écran Fichiers, Bibliothèque, sauvegarde auto et récupération | Faite |
-| 6 | Communication USB série (Falcon 2 / GRBL) | À faire |
+| 6 | Communication USB série (Falcon 2 / GRBL) | Faite côté logiciel, **jamais testée sur le vrai Falcon 2** (voir ci-dessous) |
 | 7 | Génération et aperçu G-code | À faire |
 | 8 | Caméra USB + calibration | À faire |
 | 9 | Tableau de bord de découpe | À faire |
@@ -76,6 +76,96 @@ Sécurité Electron : `contextIsolation` activé, `nodeIntegration` désactivé,
 - Garanties testées : aucun chevauchement, distance entre pièces ≥ espacement (+ 0,1 mm de sécurité), boîte de chaque élément, rotation comprise, dans la zone utilisable (marge comprise).
 - Limites : les trous d'une pièce sont comptés pleins (rien n'est posé dedans) ; la précision est celle de la grille (0,5 mm sur une plaque courante) ; les SVG avec `<use>` ou du texte n'ont pas de contour lisible et sont traités comme leur rectangle (signalé). Les pièces impossibles à placer sont rangées à droite de la plaque, en rouge.
 - Annulation : Ctrl+Z ou « Annuler » dans le résultat.
+
+## Communication avec le laser (phase 6)
+
+- Couches : `SerialService` (seul accès au port, via `serialport`) → `LaserService` (état, file de commandes, travaux) → IPC restreint (`listPorts`, `connect`, `disconnect`, `snapshot`). L'interface n'a accès ni au port ni à aucune commande de mouvement ou de tir.
+- Protocole GRBL 1.1 : un seul « ok » attendu par commande de contrôle ; lignes d'un travail envoyées par comptage de caractères (tampon de réception lu dans `$I`, 128 octets par défaut) ; rapports d'état `?` toutes les 250 ms ; erreurs et alarmes traduites en français ; lignes `# Laser Studio
+
+Alternative simple et moderne à LightBurn pour préparer et piloter une **Creality Falcon 2 22W**.
+Electron + React + TypeScript + Vite + Tailwind CSS + Lucide.
+
+## État d'avancement
+
+| Phase | Contenu | État |
+|---|---|---|
+| 1 | Architecture, design, 3 écrans de référence (données fictives signalées), navigation | Faite |
+| 2 | Éditeur SVG : import (dialogue + glisser-déposer), dimensions réelles en mm, sélection, déplacement, rotation, redimensionnement, alignement, zoom/pan, annuler/rétablir | Faite |
+| 3 | Matériaux + SQLite (réglages fabricant Creality 22W préchargés, source « fabricant ») | Faite |
+| 4 | Imbrication automatique (3 stratégies, rotations, espacement, annulation) | Faite |
+| 5 | Projets (.laserstudio), écran Fichiers, Bibliothèque, sauvegarde auto et récupération | Faite |
+| 6 | Communication USB série (Falcon 2 / GRBL) | Faite côté logiciel, **jamais testée sur le vrai Falcon 2** (voir ci-dessous) |
+| 7 | Génération et aperçu G-code | À faire |
+| 8 | Caméra USB + calibration | À faire |
+| 9 | Tableau de bord de découpe | À faire |
+| 10 | Tests finaux | À faire |
+
+**Important :** l'écran Matériaux et le tableau de bord Découpe affichent des valeurs **fictives** (badge orange). Rien n'est connecté à une machine ni à une caméra : l'application ne pilote pas encore le laser.
+
+## Installation
+
+Prérequis : Node.js ≥ 20.19, npm.
+
+```powershell
+npm install
+```
+
+## Lancer en développement
+
+```powershell
+npm run dev
+```
+
+## Vérifications
+
+```powershell
+npm run typecheck   # TypeScript
+npm test            # Vitest (SVG, géométrie, transformations)
+```
+
+## Compiler
+
+```powershell
+npm run build   # compile vers out/
+npm run dist    # installateur Windows (electron-builder)
+```
+
+## Utilisation de l'éditeur
+
+- **Importer** : bouton « + », `Ctrl+O` ou glisser-déposer de fichiers `.svg`. Les SVG sont validés et nettoyés (scripts, événements et références externes retirés). Dimensions lues en mm (96 px = 25,4 mm si le SVG n'a pas d'unité) et resserrées sur le dessin réel.
+- **Déplacer** : glisser ; `Maj` verrouille l'axe ; flèches = 1 mm (`Maj` = 10 mm). Une pièce ne peut pas sortir de la zone utilisable (plaque moins marge).
+- **Redimensionner** : poignées d'angle (proportions conservées) ou champs Largeur/Hauteur (cadenas pour déformer volontairement).
+- **Rotation** : poignée ronde (`Maj` = pas de 15°) ou champ Rotation.
+- **Vue** : molette = zoom, `Espace` / outil Main / clic milieu = déplacer la vue.
+- **Raccourcis** : `Ctrl+Z` / `Ctrl+Y` annuler/rétablir, `Ctrl+D` dupliquer, `Ctrl+A` tout sélectionner, `Suppr`, `Échap`, `V` sélection, `H` main.
+- Le pourcentage d'utilisation est une **estimation** basée sur les boîtes englobantes des pièces.
+
+## Architecture
+
+```
+src/main      process principal Electron (fenêtre, dialogue de fichiers, IPC)
+src/preload   pont sécurisé (contextBridge) — API minimale
+src/shared    contrat IPC typé
+src/renderer  interface React (store Zustand, écrans, éditeur SVG)
+```
+
+Sécurité Electron : `contextIsolation` activé, `nodeIntegration` désactivé, `sandbox` activé, CSP stricte, navigation externe bloquée. Le renderer n'accédera jamais directement au port série (phase 6).
+
+## Imbrication automatique
+
+- Algorithme à grille d'occupation : chaque pièce est rasterisée d'après son vrai contour (courbes aplaties à 0,02 mm), à chaque rotation autorisée ; les pièces déjà posées sont élargies de l'espacement (distance exacte), puis chaque pièce prend la première position libre, haut-gauche d'abord.
+- Stratégies : **économiser la matière** (rotations de 90°, 45° puis 15°, garde la disposition la plus compacte), **réduire le temps de coupe** (quarts de tour, garde la disposition aux déplacements à vide estimés les plus courts), **garder les orientations** (positions seules).
+- Garanties testées : aucun chevauchement, distance entre pièces ≥ espacement (+ 0,1 mm de sécurité), boîte de chaque élément, rotation comprise, dans la zone utilisable (marge comprise).
+- Limites : les trous d'une pièce sont comptés pleins (rien n'est posé dedans) ; la précision est celle de la grille (0,5 mm sur une plaque courante) ; les SVG avec `<use>` ou du texte n'ont pas de contour lisible et sont traités comme leur rectangle (signalé). Les pièces impossibles à placer sont rangées à droite de la plaque, en rouge.
+- Annulation : Ctrl+Z ou « Annuler » dans le résultat.
+
+, caractères temps réel et lignes de plus de 80 caractères refusés.
+- Sécurité : une erreur du contrôleur pendant un travail l'arrête (gel puis réinitialisation) ; une perte de liaison (câble, silence de 3 s) est signalée et **jamais suivie d'une reprise automatique** ; un travail ne démarre que sur appel explicite et seulement si la machine est « Prête ». L'arrêt logiciel n'est pas un arrêt d'urgence.
+- **Ce qui n'est PAS vérifié** : tout le code a été testé contre un **émulateur GRBL** (`src/main/dev/GrblEmulator.ts`) qui suit la documentation GRBL 1.1, pas contre le Falcon 2. Les réponses réelles du firmware (version, réglages, comportement de la pause, de la reprise et de l'arrêt, mode laser) restent à constater avec la machine. Le déverrouillage d'une alarme (`$X`) n'est volontairement pas proposé.
+- **Cadre « Contrôle laser »** (écran Préparer, colonne de droite) : position, déplacement par pas (0,1 à 50 mm, 1 000 à 6 000 mm/min), Home (X0 Y0), coin max, « Définir l'origine ici », air assist (M8/M9), arrêt logiciel et tracés de repérage (plaque, pièces, contours). Les déplacements et tracés sont refusés hors de la zone de la machine et tant que la machine n'est pas « Prête ».
+- **Faisceau visible** : case à cocher, 1 à 5 % de $30, vitesse d'au moins 1 500 mm/min, uniquement pendant un tracé (M4 : le laser s'éteint à l'arrêt, M5 en fin de tracé), jamais à l'arrêt, et seulement si le mode laser ($32) est activé. Une confirmation rappelle les lunettes de protection. Ce n'est pas une garantie de ne rien marquer : testez sur une chute. Le comportement de M4 sur le Falcon 2 n'est pas vérifié.
+- **Origine de travail** : coin avant gauche de la plaque (bas gauche à l'écran) ; X vers la droite, Y vers l'arrière. La future génération de G-code utilisera la même convention. L'interface ne peut pas envoyer de G-code libre : les commandes sont fabriquées côté serveur à partir de nombres validés.
+- Émulateur pour voir l'interface sans machine : lancer avec `LASERSTUDIO_SIM=1` (PowerShell : `$env:LASERSTUDIO_SIM=1; npm run dev`). Il apparaît comme port « SIMULATEUR », et l'interface affiche « SIMULATION » tant qu'il est connecté.
 
 ## Projets et synchronisation future
 
