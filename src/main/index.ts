@@ -45,6 +45,21 @@ function createWindow(): BrowserWindow {
   })
 
   win.on('close', (e) => {
+    // Fermer pendant une découpe : la machine continuerait seule les mouvements déjà reçus. On demande, et on l'arrête avant de quitter.
+    if (laser?.snapshot().job?.running) {
+      e.preventDefault()
+      const choice = dialog.showMessageBoxSync(win, {
+        type: 'warning',
+        title: 'Laser Studio',
+        message: 'Une découpe est en cours.',
+        detail: "Fermer l'application arrête la machine. Ce n'est pas un arrêt d'urgence : les mouvements déjà reçus par le contrôleur peuvent se terminer, vérifiez la machine.",
+        buttons: ['Continuer la découpe', 'Arrêter la machine et quitter'],
+        defaultId: 0,
+        cancelId: 0
+      })
+      if (choice === 1) void laser.stop().catch(() => undefined).finally(() => { if (!win.isDestroyed()) win.close() })
+      return
+    }
     if (!projectState.dirty) return
     const choice = dialog.showMessageBoxSync(win, {
       type: 'warning',
@@ -132,7 +147,13 @@ void app.whenReady().then(() => {
   })
 })
 
-app.on('before-quit', () => {
+app.on('before-quit', (e) => {
+  // Quitter autrement que par la fenêtre (menu, arrêt du système) pendant une découpe : arrêt de la machine d'abord.
+  if (laser?.snapshot().job?.running) {
+    e.preventDefault()
+    void laser.stop().catch(() => undefined).finally(() => app.quit())
+    return
+  }
   void laser?.disconnect().catch(() => undefined)
   database?.close()
 })

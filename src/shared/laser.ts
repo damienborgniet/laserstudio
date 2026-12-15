@@ -60,6 +60,43 @@ export interface LaserEvent {
   message?: string
 }
 
+/** Issue d'un travail terminé : fini normalement, arrêté par l'utilisateur, ou interrompu par une erreur ou une perte de liaison. */
+export type JobEnd = 'done' | 'stopped' | 'error'
+
+export interface JobSnapshot {
+  total: number
+  sent: number
+  acked: number
+  running: boolean
+  paused: boolean
+  /** Début du travail (ms, horloge du système). */
+  startedAt: number
+  /** MESURE : temps de travail écoulé, hors pauses (ms). */
+  elapsedMs: number
+  /** Lignes exécutées par la machine : ESTIMATION par borne basse (acquittées, moins la capacité du planificateur du contrôleur). */
+  executed: number
+  /** ESTIMATION : part exécutée, de 0 à 1. */
+  fraction: number
+  /** ESTIMATION : durée prévue d'après le parcours (longueur / vitesse, sans accélérations). */
+  estTotalS: number
+  /** ESTIMATION : temps restant (s), corrigé du rythme observé quand le travail est assez avancé. */
+  estRemainingS: number | null
+  /** Rythme observé (temps réel / prévu), ou null tant qu'il n'est pas fiable. */
+  pace: number | null
+  ended: JobEnd | null
+}
+
+/** Résultat de la validation d'un programme par le serveur : le jeton permet de le lancer, une fois et pour peu de temps. */
+export interface PreparedJob {
+  token: string
+  lines: number
+  laserMoves: number
+  /** Durée prévue (s) d'après le parcours : estimation. */
+  estSeconds: number
+  warnings: string[]
+  expiresInS: number
+}
+
 export interface LaserSnapshot {
   connection: ConnectionState
   status: MachineStatus
@@ -70,7 +107,7 @@ export interface LaserSnapshot {
   lastError: string | null
   /** Journal des échanges (réception `<`, émission `>`), borné. */
   log: Array<{ t: number; dir: '>' | '<' | '!'; text: string }>
-  job: { total: number; sent: number; acked: number; running: boolean; paused: boolean } | null
+  job: JobSnapshot | null
   /** Puissance (en %) du faisceau visible pendant un tracé en cours, ou null. C'est la demande de l'application, pas une mesure. */
   beam: number | null
   /** Dernier état demandé pour l'air assist (M8/M9), ou null si jamais demandé. Pas une mesure : voir `report.accessory`. */
@@ -107,6 +144,17 @@ export interface LaserApi {
   trace(strokes: Array<Array<[number, number]>>, feed: number, beamPercent: number | null): Promise<void>
   /** Air assist : M8 / M9 (non vérifié sur le Falcon 2). */
   setAir(on: boolean): Promise<void>
+  /**
+   * Fait valider un programme G-code par le serveur (liste blanche de commandes, course et puissance du contrôleur lus sur
+   * la machine, mode laser). Refuse si la machine n'est pas prête. Ne démarre rien.
+   */
+  prepareJob(lines: string[]): Promise<PreparedJob>
+  /** Lance un programme validé par prepareJob (jeton à usage unique, valable quelques minutes). À n'appeler qu'après confirmation de l'utilisateur. */
+  startPrepared(token: string): Promise<void>
+  /** Pause du travail en cours (gel de l'avance). */
+  pause(): Promise<void>
+  /** Reprise du travail en pause. */
+  resume(): Promise<void>
   /** Arrêt logiciel (gel + réinitialisation). Ce n'est PAS un arrêt d'urgence. */
   stop(): Promise<void>
   listPorts(): Promise<PortInfo[]>

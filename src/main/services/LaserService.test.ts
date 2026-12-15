@@ -316,3 +316,180 @@ describe('tracé de repérage', () => {
     expect(s.snapshot().report!.mpos).not.toEqual([10, 10, 0])
   })
 })
+
+// ------------------------------------------------------------------ phase 9 : barrière de sécurité et suivi du travail
+/** Petit programme valide : approche laser éteint, un tracé à faible puissance, fin laser éteint. */
+const program = (n = 6): string[] => ['G21', 'G90', 'M5', 'G0 X10 Y10', 'M4 S100', ...Array.from({ length: n }, (_, i) => `G1 X${20 + i} Y${10 + (i % 2) * 5} F600${i === 0 ? '' : ''}`.replace(/F600$/, 'F600')), 'M5', 'G0 X0 Y0']
+const READY = async (s: LaserService): Promise<void> => { await s.connect('TEST'); await until(() => s.status() === 'ready') }
+
+describe('lancement : barrière de sécurité', () => {
+  it('valide un programme sans rien envoyer à la machine, et remet un jeton', async () => {
+    const { svc: s, em } = setup()
+    await READY(s)
+    const before = em.received.length
+    const p = s.prepareJob(program())
+    expect(p.token).toMatch(/^[0-9a-f-]{36}$/)
+    expect(p.lines).toBe(program().length)
+    expect(p.laserMoves).toBeGreaterThan(0)
+    expect(p.estSeconds).toBeGreaterThan(0)
+    expect(em.received.length).toBe(before) // préparer n'écrit rien sur la liaison
+    expect(s.snapshot().job).toBeNull()
+  })
+
+  it('ne démarre pas sans jeton valide, et le jeton ne sert qu’une fois', async () => {
+    const { svc: s, em } = setup()
+    await READY(s)
+    expect(() => s.startPrepared('inconnu')).toThrow(/pas été validé/)
+    const { token } = s.prepareJob(program())
+    expect(() => s.startPrepared(token + 'x')).toThrow(/pas été validé/)
+    const n = em.received.length
+    s.startPrepared(token)
+    await until(() => s.snapshot().job?.ended === 'done')
+    expect(em.received.length).toBeGreaterThan(n)
+    expect(() => s.startPrepared(token)).toThrow(/pas été validé/) // déjà utilisé
+  })
+
+  it('un jeton expiré est refusé', async () => {
+    const { svc: s } = setup()
+    await READY(s)
+    const { token } = s.prepareJob(program())
+    const real = Date.now
+    Date.now = () => real() + 11 * 60_000
+    try {
+      expect(() => s.startPrepared(token)).toThrow(/expiré/)
+    } finally {
+      Date.now = real
+    }
+    expect(s.snapshot().job).toBeNull()
+  })
+
+  it('refuse un programme dangereux : commande hors liste, hors course, puissance excessive, laser laissé allumé', async () => {
+    const { svc: s, em } = setup()
+    await READY(s)
+    const before = em.received.length
+    expect(() => s.prepareJob([...program(), 'M3 S500'])).toThrow(/barrière de sécurité/)
+    expect(() => s.prepareJob(['G21', 'G90', 'G0 X500 Y10', 'M5'])).toThrow(/hors de la course/)
+    expect(() => s.prepareJob(['G21', 'G90', 'M5', 'G0 X5 Y5', 'M4 S5000', 'G1 X10 Y10 F600', 'M5'])).toThrow(/puissance/)
+    expect(() => s.prepareJob(['G21', 'G90', 'M5', 'G0 X5 Y5', 'M4 S100', 'G1 X10 Y10 F600'])).toThrow(/laser allumé|M5/)
+    expect(() => s.prepareJob(['G21', 'G90', '$H', 'M5'])).toThrow(/\$/)
+    expect(() => s.prepareJob([])).toThrow(/vide/)
+    expect(em.received.length).toBe(before)
+    expect(s.snapshot().job).toBeNull()
+  })
+
+  it('utilise la course et la puissance lues sur le contrôleur', async () => {
+    const { svc: s } = setup({ settings: { 130: 150, 131: 150, 30: 255 } })
+    await READY(s)
+    expect(() => s.prepareJob(['G21', 'G90', 'G0 X200 Y10', 'M5'])).toThrow(/hors de la course/)
+    expect(() => s.prepareJob(['G21', 'G90', 'M5', 'G0 X5 Y5', 'M4 S300', 'G1 X10 Y10 F600', 'M5'])).toThrow(/puissance/)
+    expect(() => s.prepareJob(['G21', 'G90', 'M5', 'G0 X5 Y5', 'M4 S200', 'G1 X10 Y10 F600', 'M5'])).not.toThrow()
+  })
+
+  it('refuse quand le mode laser du contrôleur est désactivé', async () => {
+    const { svc: s } = setup({ settings: { 32: 0 } })
+    await READY(s)
+    expect(() => s.prepareJob(program())).toThrow(/mode laser/)
+  })
+
+  it('refuse si le laser n’est pas connecté, pas prêt ou déjà occupé', async () => {
+    const { svc: s } = setup({ blockMs: 15 })
+    expect(() => s.prepareJob(program())).toThrow(/pas connecté/)
+    await READY(s)
+    s.startJob(moves(60)).catch(() => undefined)
+    await until(() => s.snapshot().job!.sent > 3)
+    expect(() => s.prepareJob(program())).toThrow(/déjà en cours/)
+    await s.stop()
+  })
+
+  it('la déconnexion annule le programme validé', async () => {
+    const { svc: s } = setup()
+    await READY(s)
+    const { token } = s.prepareJob(program())
+    await s.disconnect()
+    await s.connect('TEST')
+    await until(() => s.status() === 'ready')
+    expect(() => s.startPrepared(token)).toThrow(/pas été validé/)
+  })
+})
+
+describe('suivi du travail', () => {
+  it('mesure le temps écoulé et estime l’avancement, jusqu’à 100 % à la fin', async () => {
+    const { svc: s } = setup({ blockMs: 12 })
+    await READY(s)
+    const { token } = s.prepareJob(program(40))
+    s.startPrepared(token)
+    const seen: number[] = []
+    await until(() => {
+      const j = s.snapshot().job!
+      seen.push(j.fraction)
+      expect(j.fraction).toBeGreaterThanOrEqual(0)
+      expect(j.fraction).toBeLessThanOrEqual(1)
+      return j.ended === 'done'
+    }, 8000)
+    const j = s.snapshot().job!
+    expect(j.running).toBe(false)
+    expect(j.fraction).toBe(1)
+    expect(j.estRemainingS).toBe(0)
+    expect(j.executed).toBe(j.total)
+    expect(j.elapsedMs).toBeGreaterThan(0)
+    for (let i = 1; i < seen.length; i++) expect(seen[i]).toBeGreaterThanOrEqual(seen[i - 1] - 1e-9) // l'avancement ne recule jamais
+    const frozen = j.elapsedMs
+    await sleep(60)
+    expect(s.snapshot().job!.elapsedMs).toBe(frozen) // l'horloge s'arrête avec le travail
+  })
+
+  it('la pause arrête l’horloge de travail ; la reprise la relance ; l’arrêt note l’issue', async () => {
+    const { svc: s, em } = setup({ blockMs: 15 })
+    await READY(s)
+    s.startPrepared(s.prepareJob(program(80)).token)
+    await until(() => s.snapshot().job!.sent > 6)
+    s.pauseJob()
+    await until(() => s.status() === 'paused')
+    const t0 = s.snapshot().job!.elapsedMs
+    await sleep(200)
+    expect(s.snapshot().job!.elapsedMs).toBe(t0) // en pause : le temps écoulé ne bouge pas
+    expect(s.snapshot().job!.paused).toBe(true)
+    const n = em.received.length
+    await sleep(120)
+    expect(em.received.length).toBe(n)
+    s.resumeJob()
+    await until(() => !s.snapshot().job!.paused)
+    await sleep(80)
+    expect(s.snapshot().job!.elapsedMs).toBeGreaterThan(t0)
+    await s.stop()
+    const j = s.snapshot().job!
+    expect(j.running).toBe(false)
+    expect(j.ended).toBe('stopped')
+    expect(j.fraction).toBeLessThan(1)
+    expect(s.snapshot().lastError).toMatch(/arrêté/)
+    await until(() => s.status() === 'ready')
+  })
+
+  it('pause et reprise sans travail en cours sont refusées', async () => {
+    const { svc: s } = setup()
+    await READY(s)
+    expect(() => s.pauseJob()).toThrow(/Aucun travail/)
+    expect(() => s.resumeJob()).toThrow(/Aucun travail/)
+  })
+
+  it('une erreur du contrôleur note une issue « erreur » et arrête la machine', async () => {
+    const { svc: s } = setup({ blockMs: 5 })
+    await READY(s)
+    // G2 n'est pas dans la liste blanche : on contourne la barrière avec startJob pour vérifier la réaction du suivi
+    const done = s.startJob(['G21', 'G90', 'M5', 'G0 X10 Y10', 'G1 X50000 Y10 F600', 'M5']).catch((e: Error) => e.message)
+    expect(await done).toMatch(/Erreur 15|hors|limite/i)
+    expect(s.snapshot().job!.ended).toBe('error')
+    expect(s.snapshot().job!.running).toBe(false)
+  })
+
+  it('câble débranché pendant un travail : issue « erreur », aucune reprise automatique', async () => {
+    const { svc: s, em } = setup({ blockMs: 15 })
+    await READY(s)
+    s.startPrepared(s.prepareJob(program(80)).token)
+    await until(() => s.snapshot().job!.sent > 5)
+    await em.close()
+    await until(() => s.snapshot().job?.ended === 'error', 4000)
+    expect(s.snapshot().lastError).toMatch(/interrompu/)
+    expect(s.snapshot().job!.running).toBe(false)
+  })
+})

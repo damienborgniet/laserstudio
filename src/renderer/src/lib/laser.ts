@@ -15,7 +15,7 @@ interface LaserUi {
 }
 
 /** Appelle l'API laser ; une erreur devient un message lisible (renvoyé et affiché), jamais une exception brute. */
-async function run<T>(fn: () => Promise<T>): Promise<{ ok: true; value: T } | { ok: false; message: string }> {
+export async function laserRun<T>(fn: () => Promise<T>): Promise<{ ok: true; value: T } | { ok: false; message: string }> {
   try {
     return { ok: true, value: await fn() }
   } catch (e) {
@@ -34,7 +34,7 @@ export const useLaser = create<LaserUi>((set, get) => ({
   refresh: async () => {
     const api = window.atelier?.laser
     if (!api) return
-    const r = await run(() => api.listPorts())
+    const r = await laserRun(() => api.listPorts())
     if (!r.ok) return useStore.getState().notify('error', r.message)
     const sel = r.value.some((p) => p.path === get().selected) ? get().selected : r.value.find((p) => p.simulated)?.path ?? r.value[0]?.path ?? ''
     set({ ports: r.value, selected: sel })
@@ -44,7 +44,7 @@ export const useLaser = create<LaserUi>((set, get) => ({
     const { selected } = get()
     if (!api || !selected) return
     set({ busy: true })
-    const r = await run(() => api.connect(selected))
+    const r = await laserRun(() => api.connect(selected))
     set({ busy: false })
     if (!r.ok) useStore.getState().notify('error', r.message)
   },
@@ -52,7 +52,7 @@ export const useLaser = create<LaserUi>((set, get) => ({
     const api = window.atelier?.laser
     if (!api) return
     set({ busy: true })
-    const r = await run(() => api.disconnect())
+    const r = await laserRun(() => api.disconnect())
     set({ busy: false })
     if (!r.ok) useStore.getState().notify('error', r.message)
   }
@@ -70,6 +70,11 @@ export function startLaserTracking(): void {
     useLaser.setState({ snap })
     // Une perte de liaison ou une alarme mérite une notification, pas seulement un changement de couleur.
     if (snap.lastError && snap.lastError !== prev?.lastError && snap.connection !== 'connecting') useStore.getState().notify('error', snap.lastError)
+    // Issue d'un travail (l'erreur éventuelle est déjà notifiée ci-dessus).
+    if (snap.job?.ended && !prev?.job?.ended) {
+      if (snap.job.ended === 'done') useStore.getState().notify('success', 'Découpe terminée. Attendez l\'arrêt complet de la machine avant de toucher à la pièce.')
+      else if (snap.job.ended === 'stopped') useStore.getState().notify('info', 'Découpe arrêtée.')
+    }
   })
   void useLaser.getState().refresh()
 }
@@ -78,7 +83,7 @@ export function startLaserTracking(): void {
 export async function laserDo(fn: (api: NonNullable<typeof window.atelier>['laser']) => Promise<void>): Promise<boolean> {
   const api = window.atelier?.laser
   if (!api) return false
-  const r = await run(() => fn(api))
+  const r = await laserRun(() => fn(api))
   if (!r.ok) useStore.getState().notify('error', r.message)
   return r.ok
 }

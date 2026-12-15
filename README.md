@@ -15,10 +15,10 @@ Electron + React + TypeScript + Vite + Tailwind CSS + Lucide.
 | 6 | Communication USB série (Falcon 2 / GRBL) | Faite côté logiciel, **jamais testée sur le vrai Falcon 2** (voir ci-dessous) |
 | 7 | Génération du G-code et aperçu du parcours | Faite (validée par tests et émulateur, pas sur le vrai Falcon 2) |
 | 8 | Caméra USB (getUserMedia), calibration par perspective, superposition des contours | Faite (testée avec un flux de test, **pas encore avec une vraie caméra USB**) |
-| 9 | Tableau de bord de découpe | À faire |
+| 9 | Lancement de la découpe, pause / reprise / arrêt, tableau de bord de progression | Faite (testée sur l'émulateur, **jamais sur le vrai Falcon 2**) |
 | 10 | Tests finaux | À faire |
 
-**Important :** l'écran Matériaux et le tableau de bord Découpe affichent des valeurs **fictives** (badge orange). Rien n'est connecté à une machine ni à une caméra : l'application ne pilote pas encore le laser.
+**Important :** l'application sait piloter un contrôleur GRBL, mais tout ce qui touche à la machine n'a été essayé que contre un **émulateur** : rien n'est vérifié sur le vrai Falcon 2 tant qu'il n'a pas été branché (voir « Lancement de la découpe »). Ne lancez jamais une première découpe sans surveillance, sur une chute, avec l'arrêt d'urgence à portée de main.
 
 ## Installation
 
@@ -80,86 +80,7 @@ Sécurité Electron : `contextIsolation` activé, `nodeIntegration` désactivé,
 ## Communication avec le laser (phase 6)
 
 - Couches : `SerialService` (seul accès au port, via `serialport`) → `LaserService` (état, file de commandes, travaux) → IPC restreint (`listPorts`, `connect`, `disconnect`, `snapshot`). L'interface n'a accès ni au port ni à aucune commande de mouvement ou de tir.
-- Protocole GRBL 1.1 : un seul « ok » attendu par commande de contrôle ; lignes d'un travail envoyées par comptage de caractères (tampon de réception lu dans `$I`, 128 octets par défaut) ; rapports d'état `?` toutes les 250 ms ; erreurs et alarmes traduites en français ; lignes `# Laser Studio
-
-Alternative simple et moderne à LightBurn pour préparer et piloter une **Creality Falcon 2 22W**.
-Electron + React + TypeScript + Vite + Tailwind CSS + Lucide.
-
-## État d'avancement
-
-| Phase | Contenu | État |
-|---|---|---|
-| 1 | Architecture, design, 3 écrans de référence (données fictives signalées), navigation | Faite |
-| 2 | Éditeur SVG : import (dialogue + glisser-déposer), dimensions réelles en mm, sélection, déplacement, rotation, redimensionnement, alignement, zoom/pan, annuler/rétablir | Faite |
-| 3 | Matériaux + SQLite (réglages fabricant Creality 22W préchargés, source « fabricant ») | Faite |
-| 4 | Imbrication automatique (3 stratégies, rotations, espacement, annulation) | Faite |
-| 5 | Projets (.laserstudio), écran Fichiers, Bibliothèque, sauvegarde auto et récupération | Faite |
-| 6 | Communication USB série (Falcon 2 / GRBL) | Faite côté logiciel, **jamais testée sur le vrai Falcon 2** (voir ci-dessous) |
-| 7 | Génération et aperçu G-code | Faite (tests + émulateur, **pas sur le vrai Falcon 2**) |
-| 8 | Caméra USB (getUserMedia), calibration par perspective, superposition des contours | Faite (testée avec un flux de test, **pas encore avec une vraie caméra USB**) |
-| 9 | Tableau de bord de découpe | À faire |
-| 10 | Tests finaux | À faire |
-
-**Important :** l'écran Matériaux et le tableau de bord Découpe affichent des valeurs **fictives** (badge orange). Rien n'est connecté à une machine ni à une caméra : l'application ne pilote pas encore le laser.
-
-## Installation
-
-Prérequis : Node.js ≥ 20.19, npm.
-
-```powershell
-npm install
-```
-
-## Lancer en développement
-
-```powershell
-npm run dev
-```
-
-## Vérifications
-
-```powershell
-npm run typecheck   # TypeScript
-npm test            # Vitest (SVG, géométrie, transformations)
-```
-
-## Compiler
-
-```powershell
-npm run build   # compile vers out/
-npm run dist    # installateur Windows (electron-builder)
-```
-
-## Utilisation de l'éditeur
-
-- **Importer** : bouton « + », `Ctrl+O` ou glisser-déposer de fichiers `.svg`. Les SVG sont validés et nettoyés (scripts, événements et références externes retirés). Dimensions lues en mm (96 px = 25,4 mm si le SVG n'a pas d'unité) et resserrées sur le dessin réel.
-- **Déplacer** : glisser ; `Maj` verrouille l'axe ; flèches = 1 mm (`Maj` = 10 mm). Une pièce ne peut pas sortir de la zone utilisable (plaque moins marge).
-- **Redimensionner** : poignées d'angle (proportions conservées) ou champs Largeur/Hauteur (cadenas pour déformer volontairement).
-- **Rotation** : poignée ronde (`Maj` = pas de 15°) ou champ Rotation.
-- **Vue** : molette = zoom, `Espace` / outil Main / clic milieu = déplacer la vue.
-- **Raccourcis** : `Ctrl+Z` / `Ctrl+Y` annuler/rétablir, `Ctrl+D` dupliquer, `Ctrl+A` tout sélectionner, `Suppr`, `Échap`, `V` sélection, `H` main.
-- Le pourcentage d'utilisation est une **estimation** basée sur les boîtes englobantes des pièces.
-
-## Architecture
-
-```
-src/main      process principal Electron (fenêtre, dialogue de fichiers, IPC)
-src/preload   pont sécurisé (contextBridge) — API minimale
-src/shared    contrat IPC typé
-src/renderer  interface React (store Zustand, écrans, éditeur SVG)
-```
-
-Sécurité Electron : `contextIsolation` activé, `nodeIntegration` désactivé, `sandbox` activé, CSP stricte, navigation externe bloquée. Le renderer n'accédera jamais directement au port série (phase 6).
-
-## Imbrication automatique
-
-- Algorithme à grille d'occupation : chaque pièce est rasterisée d'après son vrai contour (courbes aplaties à 0,02 mm), à chaque rotation autorisée ; les pièces déjà posées sont élargies de l'espacement (distance exacte), puis chaque pièce prend la première position libre, haut-gauche d'abord.
-- Stratégies : **économiser la matière** (rotations de 90°, 45° puis 15°, garde la disposition la plus compacte), **réduire le temps de coupe** (quarts de tour, garde la disposition aux déplacements à vide estimés les plus courts), **garder les orientations** (positions seules).
-- Garanties testées : aucun chevauchement, distance entre pièces ≥ espacement (+ 0,1 mm de sécurité), boîte de chaque élément, rotation comprise, dans la zone utilisable (marge comprise).
-- Limites : les trous d'une pièce sont comptés pleins (rien n'est posé dedans) ; la précision est celle de la grille (0,5 mm sur une plaque courante) ; les SVG avec `<use>` ou du texte n'ont pas de contour lisible et sont traités comme leur rectangle (signalé). Les pièces impossibles à placer sont rangées à droite de la plaque, en rouge.
-- Annulation : Ctrl+Z ou « Annuler » dans le résultat.
-
-, caractères temps réel et lignes de plus de 80 caractères refusés.
+- Protocole GRBL 1.1 : un seul « ok » attendu par commande de contrôle ; lignes d'un travail envoyées par comptage de caractères (tampon de réception lu dans `$I`, 128 octets par défaut) ; rapports d'état `?` toutes les 250 ms ; erreurs et alarmes traduites en français ; lignes `$`, caractères temps réel et lignes de plus de 80 caractères refusés.
 - Sécurité : une erreur du contrôleur pendant un travail l'arrête (gel puis réinitialisation) ; une perte de liaison (câble, silence de 3 s) est signalée et **jamais suivie d'une reprise automatique** ; un travail ne démarre que sur appel explicite et seulement si la machine est « Prête ». L'arrêt logiciel n'est pas un arrêt d'urgence.
 - **Ce qui n'est PAS vérifié** : tout le code a été testé contre un **émulateur GRBL** (`src/main/dev/GrblEmulator.ts`) qui suit la documentation GRBL 1.1, pas contre le Falcon 2. Les réponses réelles du firmware (version, réglages, comportement de la pause, de la reprise et de l'arrêt, mode laser) restent à constater avec la machine. Le déverrouillage d'une alarme (`$X`) n'est volontairement pas proposé.
 - **Cadre « Contrôle laser »** (écran Préparer, colonne de droite) : position, déplacement par pas (0,1 à 50 mm, 1 000 à 6 000 mm/min), Home (X0 Y0), coin max, « Définir l'origine ici », air assist (M8/M9), arrêt logiciel et tracés de repérage (plaque, pièces, contours). Les déplacements et tracés sont refusés hors de la zone de la machine et tant que la machine n'est pas « Prête ».
@@ -172,9 +93,18 @@ Sécurité Electron : `contextIsolation` activé, `nodeIntegration` désactivé,
 - Chaque pièce est « Découper » (contour) ou « Graver » (remplissage par lignes de l'intervalle du profil, ou contour en mode « Ligne ») : réglage dans le panneau « Élément sélectionné », sauvegardé dans le projet.
 - Ordre : gravure puis découpe ; trous avant contour extérieur ; plus proche voisin. Passes = répétition complète de l'opération. Puissance S = pourcentage × `$30`. L'air assist (M8/M9) suit le réglage « Air Assist » de la découpe du profil.
 - Sous-ensemble volontairement minimal : `G21 G90 G0 G1 M4 M5 M8 M9` et les mots X, Y, F, S. M4 (puissance dynamique) allume le laser seulement pendant les G1, M5 le coupe à la fin de chaque passe.
-- `validateProgram` (src/shared/gcode.ts) refuse tout autre mot, tout point hors course, tout S ou F excessif, et un programme qui laisse le laser allumé : il servira de barrière avant le lancement (phase 9).
+- `validateProgram` (src/shared/gcode.ts) refuse tout autre mot, tout point hors course, tout S ou F excessif, et un programme qui laisse le laser allumé : il sert de barrière avant le lancement (voir « Lancement de la découpe »).
 - Aperçu dans Découpe > « Aperçu (G-code) » : parcours coloré (découpe, gravure, déplacements à vide), curseur d'avancement, durée estimée (longueur ÷ vitesse, sans accélérations : une estimation), texte du G-code. Rien n'est envoyé à la machine.
-- Limites : le mode « Image (trame) » (photos) n'est pas généré ; pas encore d'export en fichier ; le lancement depuis l'interface arrive en phase 9.
+- Limites : le mode « Image (trame) » (photos) n'est pas généré ; pas encore d'export en fichier ; le lancement depuis l'interface est décrit plus bas (phase 9).
+
+## Lancement de la découpe (phase 9)
+
+- **Rien ne démarre seul.** Le bouton « Lancer la découpe… » ouvre un récapitulatif (projet, matériau, nombre de pièces, réglages, durée prévue, avertissements). Trois cases (matériau fixé et origine placée, zone dégagée avec extraction et protections, présence devant la machine avec arrêt d'urgence à portée) doivent être cochées avant que « Démarrer la découpe » s'active.
+- **Barrière de sécurité côté serveur.** À l'ouverture du récapitulatif, le processus principal valide le programme : machine connectée et prête, mode laser (`$32`) actif, lignes valides, commandes de la liste blanche, destinations dans la course lue sur le contrôleur (`$130`/`$131`), puissance (`$30`) et vitesse bornées, laser éteint à la fin. Il remet un **jeton à usage unique, valable 10 minutes** : ce qui est confirmé est exactement ce qui est lancé, et l'interface ne peut pas envoyer d'autre programme. La déconnexion ou un nouveau lancement annule le jeton.
+- **Commandes** : Positionner (parcourt le cadre du travail, laser éteint), Origine (X0 Y0, laser éteint), Pause (gel de l'avance, `!`), Reprendre (`~`), Arrêter (gel puis réinitialisation du contrôleur, immédiat, sans confirmation). Fermer l'application pendant une découpe demande confirmation et arrête la machine avant de quitter.
+- **Tableau de bord.** Le **temps écoulé** est une **mesure** (il s'arrête pendant une pause et à la fin du travail). L'**avancement** et le **temps restant** sont des **estimations** : le parcours donne la durée prévue (longueur / vitesse, sans accélérations), corrigée du rythme observé quand le travail est assez avancé (au moins 10 s, 15 s de travail et 5 % faits, correction bornée de ×0,5 à ×3). Les lignes exécutées sont une borne basse : lignes acquittées moins la capacité du planificateur du contrôleur.
+- **Non vérifié sur le Falcon 2** : le comportement réel de la pause, de la reprise et de l'arrêt (le laser doit s'éteindre au gel et à la réinitialisation), la valeur de `$32`, la capacité du planificateur, et la précision de l'estimation du temps restant. Un travail arrêté ne peut pas être repris là où il s'est arrêté.
+- **Limites** : « Arrêter » est un arrêt logiciel, **pas un arrêt d'urgence** ; les mouvements déjà reçus par le contrôleur peuvent se terminer. La caméra n'est jamais un dispositif de sécurité. Une pièce qui dépasse de la plaque donne un avertissement dans le récapitulatif, mais ne bloque pas le lancement.
 
 ## Projets et synchronisation future
 

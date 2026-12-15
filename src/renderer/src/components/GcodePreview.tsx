@@ -1,10 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Copy } from 'lucide-react'
-import { validateProgram } from '@shared/gcode'
 import { useStore } from '@/store'
 import { useLaser } from '@/lib/laser'
-import { generateGcode, type Segment } from '@/lib/gcode/generate'
-import { useRasters } from '@/lib/image/useRasters'
+import type { Segment } from '@/lib/gcode/generate'
+import type { Program } from '@/lib/gcode/useProgram'
 import { cx, Notice } from './ui'
 
 const COLORS = { rapid: '#4b5766', cut: '#12D6C5', engrave: '#F28A35' } as const
@@ -14,24 +13,17 @@ const fmtTime = (s: number): string => {
 }
 
 /** Aperçu du parcours du G-code, avec avancement. Rien n'est envoyé à la machine ici. */
-export function GcodePreview(): JSX.Element {
-  const elements = useStore((s) => s.elements)
+export function GcodePreview({ program }: { program: Program }): JSX.Element {
   const sheet = useStore((s) => s.sheet)
-  const machine = useStore((s) => s.machine)
-  const profile = useStore((s) => s.activeProfile)
-  const settings = useLaser((l) => l.snap?.info?.settings)
-  const [progress, setProgress] = useState(1)
+  const job = useLaser((l) => l.snap?.job ?? null)
+  const { res, problems, area } = program
+  const live = job !== null && job.running
+  const [manual, setProgress] = useState(1)
+  // Pendant un travail, le curseur suit l'avancement ESTIMÉ ; sinon il sert à parcourir l'aperçu.
+  const progress = live ? job.fraction : manual
   const [showRapid, setShowRapid] = useState(true)
   const [showText, setShowText] = useState(false)
 
-  const area = useMemo(() => ({ width: settings?.['130'] ?? machine.width, height: settings?.['131'] ?? machine.height }), [settings, machine])
-  const sMax = settings?.['30'] ?? 1000
-  const rapid = Math.min(settings?.['110'] ?? 6000, settings?.['111'] ?? 6000)
-  const { rasters, pending, errors: rasterErrors } = useRasters(elements)
-  const laserMode = settings?.['32'] === undefined ? null : settings['32'] === 1
-  const res = useMemo(() => generateGcode({ elements, sheet, profile, area, sMax, rapidSpeed: rapid, rasters, laserMode }), [elements, sheet, profile, area, sMax, rapid, rasters, laserMode])
-  const check = useMemo(() => (res.errors.length ? null : validateProgram(res.lines, { maxX: area.width, maxY: area.height, sMax, feedMax: Math.min(6000, settings?.['110'] ?? 6000, settings?.['111'] ?? 6000) })), [res, area, sMax, settings])
-  const problems = [...rasterErrors, ...(pending ? [] : res.errors), ...(check?.errors ?? [])]
 
   const box = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
@@ -119,8 +111,8 @@ export function GcodePreview(): JSX.Element {
         {stat('Lignes G-code', String(st.lineCount))}
       </div>
       <div className="flex items-center gap-3 text-[12px] text-muted">
-        <span className="shrink-0">Avancement</span>
-        <input type="range" min={0} max={1000} value={Math.round(progress * 1000)} onChange={(e) => setProgress(Number(e.target.value) / 1000)} className="min-w-0 flex-1 accent-[#12D6C5]" aria-label="Avancement de l'aperçu" />
+        <span className="shrink-0">{live ? 'Avancement (estimé)' : 'Avancement'}</span>
+        <input type="range" min={0} max={1000} value={Math.round(progress * 1000)} disabled={live} onChange={(e) => setProgress(Number(e.target.value) / 1000)} className="min-w-0 flex-1 accent-[#12D6C5] disabled:opacity-60" aria-label="Avancement de l'aperçu" />
         <label className="flex shrink-0 cursor-pointer items-center gap-1.5"><input type="checkbox" checked={showRapid} onChange={(e) => setShowRapid(e.target.checked)} className="accent-[#12D6C5]" /> À vide</label>
         <button onClick={() => setShowText(!showText)} className="shrink-0 text-accent hover:underline">{showText ? 'Masquer le G-code' : 'Voir le G-code'}</button>
       </div>

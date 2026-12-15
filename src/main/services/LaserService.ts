@@ -10,7 +10,10 @@
  *  - un arrêt logiciel n'est pas un arrêt d'urgence : la machine doit garder son propre dispositif.
  */
 import { EventEmitter } from 'node:events'
-import { MANUAL, type ConnectionState, type LaserSnapshot, type MachineInfo, type MachineStatus, type PortInfo, type StatusReport } from '../../shared/laser'
+import { randomUUID } from 'node:crypto'
+import { MANUAL, STATUS_LABEL, type ConnectionState, type JobEnd, type JobSnapshot, type LaserSnapshot, type MachineInfo, type MachineStatus, type PortInfo, type PreparedJob, type StatusReport } from '../../shared/laser'
+import { validateProgram, type ProgramLimits } from '../../shared/gcode'
+import { estimateJob, lineSeconds } from '../../shared/job'
 import { alarmText, cleanLine, errorText, isBanner, isFeedback, isOk, parseAlarm, parseError, parseOpt, parseSetting, parseStatus, rejectLine, RT } from './grbl'
 import type { SerialLike, Transport } from './transport'
 
@@ -35,6 +38,8 @@ interface InFlight {
 }
 
 const LOG_MAX = 200
+/** Durée de validité d'un programme validé : au-delà, il faut le préparer de nouveau (l'état de la machine a pu changer). */
+const PREPARED_TTL_MS = 10 * 60_000
 const DEFAULT_RX = 127
 
 export class LaserService extends EventEmitter {
@@ -49,7 +54,17 @@ export class LaserService extends EventEmitter {
   private log: LaserSnapshot['log'] = []
   private inflight: InFlight[] = []
   private cmdQueue: Array<{ line: string; resolve: (l: string[]) => void; reject: (e: Error) => void }> = []
-  private job: { lines: string[]; next: number; acked: number; paused: boolean; done: () => void; fail: (e: Error) => void; running: boolean } | null = null
+  private job: {
+    lines: string[]; next: number; acked: number; paused: boolean; done: () => void; fail: (e: Error) => void; running: boolean
+    /** Durée cumulée prévue à la fin de chaque ligne (s). */
+    cum: number[]
+    startedAt: number
+    pausedAt: number | null
+    pausedMs: number
+    endedAt: number | null
+    ended: JobEnd | null
+  } | null = null
+  private prepared: { token: string; lines: string[]; at: number } | null = null
   private lastRx = 0
   private poll: ReturnType<typeof setInterval> | undefined
   private intentionalClose = false
@@ -82,7 +97,24 @@ export class LaserService extends EventEmitter {
     return {
       connection: this.connection, status: this.status(), port: this.port, report: this.report, info: this.info,
       lastError: this.lastError, log: this.log.slice(-60), warnings: this.warnings, beam: this.beam, airRequested: this.air,
-      job: this.job ? { total: this.job.lines.length, sent: this.job.next, acked: this.job.acked, running: this.job.running, paused: this.job.paused } : null
+      job: this.jobSnapshot()
+    }
+  }
+
+  private jobSnapshot(): JobSnapshot | null {
+    const j = this.job
+    if (!j) return null
+    const now = j.endedAt ?? Date.now()
+    const elapsedMs = Math.max(0, now - j.startedAt - j.pausedMs - (j.pausedAt !== null ? now - j.pausedAt : 0))
+    // Borne basse des lignes exécutées : une ligne acquittée peut encore attendre dans le planificateur du contrôleur, dont la
+    // capacité est connue. On n'emploie pas le nombre de blocs libres du rapport d'état : il arrive en retard sur les acquittements
+    // et ferait reculer l'avancement. L'erreur est au plus la capacité du planificateur (quelques lignes).
+    const cap = j.running ? (this.info?.plannerBlocks ?? 0) : 0
+    const executed = j.ended === 'done' ? j.lines.length : Math.max(0, j.acked - cap)
+    const est = estimateJob(j.cum, executed, elapsedMs / 1000, j.ended === 'done')
+    return {
+      total: j.lines.length, sent: j.next, acked: j.acked, running: j.running, paused: j.paused,
+      startedAt: j.startedAt, elapsedMs, executed, fraction: est.fraction, estTotalS: est.estTotalS, estRemainingS: est.estRemainingS, pace: est.pace, ended: j.ended
     }
   }
 
@@ -207,6 +239,7 @@ export class LaserService extends EventEmitter {
     this.inflight = []
     this.cmdQueue = []
     this.job = null
+    this.prepared = null
     this.beam = null
     this.air = null
     this.bannerWaiters = []
@@ -302,7 +335,7 @@ export class LaserService extends EventEmitter {
     }
     const j = this.job
     if (j?.running && j.next >= j.lines.length && this.inflight.length === 0 && st.state === 'Idle') {
-      j.running = false
+      LaserService.close(j, 'done')
       j.done()
       this.emit('event', { kind: 'job', message: 'Travail terminé.' })
     }
@@ -493,42 +526,158 @@ export class LaserService extends EventEmitter {
   }
 
   // ---------------------------------------------------------------- travaux
-  /**
-   * Envoie un programme G-code. Résout quand tout est exécuté (« ok » reçus et machine à l'arrêt).
-   * Refusé si la machine n'est pas prête. Ne démarre jamais seul : appelé uniquement sur action de l'utilisateur.
-   */
-  startJob(raw: string[]): Promise<void> {
-    if (this.status() !== 'ready') return Promise.reject(new LaserError(`La machine n'est pas prête (${this.status()}).`))
-    if (this.job?.running) return Promise.reject(new LaserError('Un travail est déjà en cours.'))
+  /** Termine un travail : fige l'horloge (la pause en cours est close) et note l'issue. */
+  private static close(j: NonNullable<LaserService['job']>, end: JobEnd): void {
+    const now = Date.now()
+    if (j.pausedAt !== null) {
+      j.pausedMs += now - j.pausedAt
+      j.pausedAt = null
+    }
+    j.running = false
+    j.endedAt = now
+    j.ended = end
+  }
+
+  /** Nettoie et contrôle les lignes d'un programme : aucune ligne invalide (« $ », caractères temps réel, trop longue) n'est acceptée. */
+  private cleanProgram(raw: string[]): string[] {
     const lines: string[] = []
     for (const r of raw) {
       const l = cleanLine(r)
       if (!l) continue
       const bad = rejectLine(l)
-      if (bad) return Promise.reject(new LaserError(`${bad} (ligne « ${l.slice(0, 40)} »)`))
+      if (bad) throw new LaserError(`${bad} (ligne « ${l.slice(0, 40)} »)`)
       lines.push(l)
     }
-    if (!lines.length) return Promise.reject(new LaserError('Le travail est vide.'))
+    if (!lines.length) throw new LaserError('Le travail est vide.')
+    return lines
+  }
+
+  private checkStart(raw: string[]): string[] {
+    if (this.status() !== 'ready') throw new LaserError(`La machine n'est pas prête (${this.status()}).`)
+    if (this.job?.running) throw new LaserError('Un travail est déjà en cours.')
+    return this.cleanProgram(raw)
+  }
+
+  private rapidSpeed(): number {
+    const st = this.info?.settings ?? {}
+    return Math.min(st['110'] ?? 6000, st['111'] ?? 6000)
+  }
+
+  private launch(lines: string[]): Promise<void> {
     this.lastError = null
+    this.prepared = null
+    const cum = lineSeconds(lines, this.rapidSpeed())
     return new Promise<void>((done, fail) => {
-      this.job = { lines, next: 0, acked: 0, paused: false, running: true, done: () => { this.beam = null; done() }, fail: (e) => { this.beam = null; fail(e) } }
+      this.job = {
+        lines, next: 0, acked: 0, paused: false, running: true, done: () => { this.beam = null; done() }, fail: (e) => { this.beam = null; fail(e) },
+        cum, startedAt: Date.now(), pausedAt: null, pausedMs: 0, endedAt: null, ended: null
+      }
       this.emit('event', { kind: 'job', message: 'Travail démarré.' })
       this.pump()
       this.changed()
     })
   }
 
+  /**
+   * Envoie un programme G-code. Résout quand tout est exécuté (« ok » reçus et machine à l'arrêt).
+   * Refusé si la machine n'est pas prête. Ne démarre jamais seul : appelé uniquement sur action de l'utilisateur.
+   */
+  startJob(raw: string[]): Promise<void> {
+    let lines: string[]
+    try {
+      lines = this.checkStart(raw)
+    } catch (e) {
+      return Promise.reject(e)
+    }
+    return this.launch(lines)
+  }
+
+  /** Comme startJob, mais rend la main dès que le travail est lancé (la suite se lit dans l'instantané). Lève l'erreur tout de suite. */
+  beginJob(raw: string[]): void {
+    const lines = this.checkStart(raw)
+    this.launch(lines).catch(() => undefined) // l'issue figure dans l'instantané (job.ended) et dans lastError
+  }
+
+  // ---------------------------------------------------------------- barrière de sécurité avant lancement
+  /** Limites du programme d'après les réglages lus sur le contrôleur ; valeurs par défaut du Falcon 2 si non lus (signalé). */
+  private programLimits(): { limits: ProgramLimits; warnings: string[] } {
+    const st = this.info?.settings ?? {}
+    const warnings: string[] = []
+    let maxX = st['130'], maxY = st['131']
+    if (maxX === undefined || maxY === undefined) {
+      maxX = 400
+      maxY = 415
+      warnings.push('Course du contrôleur ($130/$131) non lue : valeurs par défaut du Falcon 2 (400 × 415 mm).')
+    }
+    let sMax = st['30']
+    if (sMax === undefined) {
+      sMax = 1000
+      warnings.push('Puissance maximale ($30) non lue : 1000 supposé.')
+    }
+    return { limits: { maxX, maxY, sMax, feedMax: this.feedLimit() }, warnings }
+  }
+
+  /**
+   * Valide un programme côté serveur et remet un jeton pour le lancer. C'est la barrière avant toute découpe :
+   * machine prête, mode laser actif, commandes de la liste blanche, destinations dans la course, S et F bornés,
+   * laser éteint à la fin. Ne démarre rien et ne contacte pas la machine.
+   */
+  prepareJob(raw: string[]): PreparedJob {
+    const s = this.status()
+    if (this.job?.running) throw new LaserError('Un travail est déjà en cours.')
+    if (s !== 'ready') throw new LaserError(s === 'disconnected' ? "Le laser n'est pas connecté." : `La machine n'est pas prête (${STATUS_LABEL[s]}).`)
+    const mode = this.info?.settings['32']
+    if (mode === 0) throw new LaserError('Le mode laser du contrôleur ($32) est désactivé : la puissance ne serait pas coupée pendant les déplacements. Activez-le (depuis un logiciel de réglage), puis reconnectez.')
+    const lines = this.cleanProgram(raw)
+    const { limits, warnings } = this.programLimits()
+    const rep = validateProgram(lines, limits)
+    if (rep.errors.length) throw new LaserError(`Programme refusé par la barrière de sécurité : ${rep.errors.slice(0, 3).join(' ')}`)
+    if (mode === undefined) warnings.push('Mode laser du contrôleur ($32) non lu : la découpe suppose qu\'il est activé.')
+    const cum = lineSeconds(lines, this.rapidSpeed())
+    const token = randomUUID()
+    this.prepared = { token, lines, at: Date.now() }
+    return { token, lines: lines.length, laserMoves: rep.laserMoves, estSeconds: cum.length ? cum[cum.length - 1] : 0, warnings, expiresInS: PREPARED_TTL_MS / 1000 }
+  }
+
+  /** Lance un programme validé. Jeton à usage unique ; la machine doit encore être prête. Appelé uniquement après confirmation de l'utilisateur. */
+  startPrepared(token: string): void {
+    const p = this.prepared
+    if (!p || p.token !== token) throw new LaserError('Ce programme n\'a pas été validé (ou a déjà été lancé) : préparez-le de nouveau.')
+    this.prepared = null
+    if (Date.now() - p.at > PREPARED_TTL_MS) throw new LaserError('La validation a expiré (plus de 10 minutes) : préparez le programme de nouveau.')
+    this.beginJob(p.lines)
+  }
+
+  pauseJob(): void {
+    if (!this.job?.running) throw new LaserError('Aucun travail en cours.')
+    this.hold()
+  }
+  resumeJob(): void {
+    if (!this.job?.running) throw new LaserError('Aucun travail en cours.')
+    if (!this.job.paused) throw new LaserError('Le travail n\'est pas en pause.')
+    this.resume()
+  }
+
   /** Pause : gel de l'avance (`!`). Comportement réel du Falcon 2 à vérifier sur la machine. */
   hold(): void {
     this.rawWrite(RT.hold)
-    if (this.job?.running) this.job.paused = true
+    const j = this.job
+    if (j?.running && !j.paused) {
+      j.paused = true
+      j.pausedAt = Date.now()
+    }
     this.changed()
   }
 
   /** Reprise (`~`). */
   resume(): void {
     this.rawWrite(RT.resume)
-    if (this.job?.running) this.job.paused = false
+    const j = this.job
+    if (j?.running && j.paused) {
+      j.paused = false
+      if (j.pausedAt !== null) j.pausedMs += Date.now() - j.pausedAt
+      j.pausedAt = null
+    }
     this.pump()
     this.changed()
   }
@@ -540,19 +689,20 @@ export class LaserService extends EventEmitter {
   async stop(): Promise<void> {
     const j = this.job
     this.beam = null
+    this.prepared = null
     if (j) j.paused = true
     this.rawWrite(RT.hold)
     await new Promise((r) => setTimeout(r, 120))
     this.rawWrite(RT.reset)
-    this.abortJob(new LaserError('Travail arrêté par l\'utilisateur.'), false)
+    this.abortJob(new LaserError('Travail arrêté par l\'utilisateur.'), false, 'stopped')
     this.failAll(new LaserError('Arrêt demandé.'))
     this.changed()
   }
 
-  private abortJob(err: LaserError, stopMachine: boolean): void {
+  private abortJob(err: LaserError, stopMachine: boolean, end: JobEnd = 'error'): void {
     const j = this.job
     if (!j?.running) return
-    j.running = false
+    LaserService.close(j, end)
     j.paused = true
     j.fail(err)
     this.lastError = err.message

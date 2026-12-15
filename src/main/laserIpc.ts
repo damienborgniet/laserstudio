@@ -35,6 +35,17 @@ export function registerLaserIpc(laser: LaserService): void {
           if (typeof args[0] !== 'boolean') throw new LaserError('Valeur invalide.')
           return await laser.setAir(args[0])
         case 'stop': return await laser.stop()
+        case 'pause': return laser.pauseJob()
+        case 'resume': return laser.resumeJob()
+        case 'prepareJob': {
+          const lines = args[0]
+          if (!Array.isArray(lines) || lines.length === 0 || lines.length > 500_000 || !lines.every((l) => typeof l === 'string' && l.length <= 200)) throw new LaserError('Programme invalide.')
+          return laser.prepareJob(lines as string[])
+        }
+        case 'startPrepared':
+          if (typeof args[0] !== 'string' || args[0].length > 100) throw new LaserError('Jeton invalide.')
+          laser.startPrepared(args[0])
+          return
         case 'trace': {
           const pts = args[0]
           if (!Array.isArray(pts) || !pts.every((s) => Array.isArray(s)) || !isNum(args[1]) || !(args[2] === null || isNum(args[2]))) throw new LaserError('Tracé invalide.')

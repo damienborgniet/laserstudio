@@ -41,7 +41,7 @@ export const PROJECT_METHODS = [
 ] as const
 
 /** Méthodes de LaserApi appelables via IPC (liste blanche). Aucune commande de mouvement n'est exposée à l'interface. */
-export const LASER_METHODS = ['listPorts', 'connect', 'disconnect', 'snapshot', 'jog', 'goTo', 'setOrigin', 'trace', 'setAir', 'stop'] as const
+export const LASER_METHODS = ['listPorts', 'connect', 'disconnect', 'snapshot', 'jog', 'goTo', 'setOrigin', 'trace', 'setAir', 'stop', 'prepareJob', 'startPrepared', 'pause', 'resume'] as const
 
 /** Vitesses de liaison acceptées. */
 export const BAUD_RATES = [9600, 19200, 38400, 57600, 115200, 230400, 250000, 460800] as const
