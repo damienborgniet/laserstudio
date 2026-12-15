@@ -43,10 +43,12 @@
     "productName": "Laser Studio",
     "files": [
       "out/**/*",
+      "resources/icon.*",
       "package.json"
     ],
     "win": {
-      "target": "nsis"
+      "target": "nsis",
+      "icon": "resources/icon.ico"
     }
   }
 }

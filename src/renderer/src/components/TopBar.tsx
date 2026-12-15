@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Box, Crosshair, FolderOpen, Library, Scissors, Settings, Layers } from 'lucide-react'
 import { useStore, type Screen } from '@/store'
-import { LogoMark } from './Logo'
+import logoFull from '../assets/logo-full.png'
 import { Btn, cx, Modal, NumField, Notice } from './ui'
 import { useLaser } from '@/lib/laser'
 import { STATUS_LABEL, type MachineStatus } from '@shared/laser'
@@ -29,8 +29,7 @@ export function TopBar(): JSX.Element {
       style={{ paddingRight: 'max(1rem, calc(100% - env(titlebar-area-width, 100%)))' }}
     >
       <div className="flex items-center gap-2.5">
-        <LogoMark size={36} />
-        <span className="text-[15px] font-semibold tracking-tight">Laser Studio</span>
+        <img src={logoFull} alt="Laser Studio" height={30} draggable={false} className="h-[30px] w-auto select-none" />
         <span className="rounded-md bg-panel2 px-1.5 py-0.5 text-[11px] text-muted">v{__APP_VERSION__}</span>
       </div>
 

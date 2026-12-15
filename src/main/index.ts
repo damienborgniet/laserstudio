@@ -26,6 +26,8 @@ function createWindow(): BrowserWindow {
     minHeight: 700,
     backgroundColor: '#15191F',
     title: 'Laser Studio',
+    // Icône de la fenêtre et de la barre des tâches Windows (logo seul)
+    icon: join(app.getAppPath(), 'resources', process.platform === 'win32' ? 'icon.ico' : 'icon.png'),
     autoHideMenuBar: true,
     show: false,
     // Barre de titre intégrée au design : seuls les boutons système (réduire, agrandir, fermer)
