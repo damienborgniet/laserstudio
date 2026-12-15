@@ -1,6 +1,7 @@
 /** Contrat IPC entre le renderer et le process principal (exposé par le preload). */
 import type { MaterialsApi } from './materials'
 import type { ProjectsApi } from './projects'
+import type { CameraApi } from './camera'
 import type { LaserApi } from './laser'
 
 export interface OpenedFile {
@@ -13,6 +14,7 @@ export interface AtelierApi {
   openSvgFiles(): Promise<OpenedFile[]>
   materials: MaterialsApi
   projects: ProjectsApi
+  camera: CameraApi
   laser: LaserApi
 }
 
@@ -20,6 +22,7 @@ export const IPC = {
   openSvgFiles: 'files:open-svg',
   materials: 'materials:invoke',
   projects: 'projects:invoke',
+  camera: 'camera:invoke',
   laser: 'laser:invoke',
   laserSnapshot: 'laser:snapshot'
 } as const

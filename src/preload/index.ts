@@ -2,6 +2,7 @@ import { contextBridge, ipcRenderer } from 'electron'
 import { IPC, LASER_METHODS, MATERIAL_METHODS, PROJECT_METHODS, type AtelierApi } from '../shared/api'
 import type { LaserApi, LaserSnapshot } from '../shared/laser'
 import type { ProjectsApi } from '../shared/projects'
+import { CAMERA_METHODS, type CameraApi } from '../shared/camera'
 import type { MaterialsApi } from '../shared/materials'
 
 const materials = Object.fromEntries(
@@ -11,6 +12,8 @@ const materials = Object.fromEntries(
 const projects = Object.fromEntries(
   PROJECT_METHODS.map((m) => [m, (...args: unknown[]) => ipcRenderer.invoke(IPC.projects, m, args)])
 ) as unknown as ProjectsApi
+
+const camera = Object.fromEntries(CAMERA_METHODS.map((m) => [m, (...args: unknown[]) => ipcRenderer.invoke(IPC.camera, m, args)])) as unknown as CameraApi
 
 const laserInvoke = Object.fromEntries(
   LASER_METHODS.map((m) => [m, (...args: unknown[]) => ipcRenderer.invoke(IPC.laser, m, args)])
@@ -29,6 +32,7 @@ const api: AtelierApi = {
   openSvgFiles: () => ipcRenderer.invoke(IPC.openSvgFiles),
   materials,
   projects,
+  camera,
   laser
 }
 

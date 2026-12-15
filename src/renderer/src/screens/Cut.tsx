@@ -3,6 +3,7 @@ import { STATUS_LABEL } from '@shared/laser'
 import { useStore } from '@/store'
 import { useLaser } from '@/lib/laser'
 import { GcodePreview } from '@/components/GcodePreview'
+import { CameraView } from '@/components/CameraView'
 import { Badge, Btn, cx, IconBtn, Notice, Panel } from '@/components/ui'
 import { useState } from 'react'
 
@@ -24,24 +25,8 @@ export function Cut(): JSX.Element {
                 <button key={id} onClick={() => setTab(id)} className={cx('flex h-7 items-center gap-1.5 rounded-md px-3 text-[12.5px] transition-colors', tab === id ? 'bg-accent text-[#06201d] font-semibold' : 'text-muted hover:text-ink')}>{icon}{label}</button>
               ))}
             </div>
-            <div className="flex gap-1">
-              <IconBtn disabled title="Capture — phase 8" aria-label="Capture"><Camera size={16} /></IconBtn>
-              <IconBtn disabled title="Réglages caméra — phase 8" aria-label="Réglages"><SlidersHorizontal size={16} /></IconBtn>
-              <IconBtn disabled title="Plein écran — phase 8" aria-label="Plein écran"><Maximize2 size={16} /></IconBtn>
-            </div>
           </div>
-          {tab === 'gcode' ? <GcodePreview /> : (
-            <div className="relative grid min-h-0 flex-1 place-items-center overflow-hidden rounded-lg border border-line bg-[#0f1318]">
-              {['left-3 top-3 border-l-2 border-t-2', 'right-3 top-3 border-r-2 border-t-2', 'left-3 bottom-3 border-l-2 border-b-2', 'right-3 bottom-3 border-r-2 border-b-2'].map((c) => (
-                <span key={c} className={cx('absolute size-7 border-accent/80', c)} />
-              ))}
-              <div className="text-center">
-                <Camera size={34} className="mx-auto mb-3 text-muted" />
-                <p className="font-medium">Aucune caméra active</p>
-                <p className="mt-1 text-[12px] text-muted">La caméra USB sera disponible en phase 8.</p>
-              </div>
-            </div>
-            )}
+          {tab === 'gcode' ? <GcodePreview /> : <CameraView />}
           <div className="mt-3 grid grid-cols-4 gap-3">
             <Btn disabled icon={<Crosshair size={16} />} title="Disponible avec la communication USB (phase 6)">Positionner</Btn>
             <Btn disabled icon={<Home size={16} />} title="Phase 6">Origine</Btn>

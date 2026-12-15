@@ -14,7 +14,7 @@ Electron + React + TypeScript + Vite + Tailwind CSS + Lucide.
 | 5 | Projets (.laserstudio), écran Fichiers, Bibliothèque, sauvegarde auto et récupération | Faite |
 | 6 | Communication USB série (Falcon 2 / GRBL) | Faite côté logiciel, **jamais testée sur le vrai Falcon 2** (voir ci-dessous) |
 | 7 | Génération du G-code et aperçu du parcours | Faite (validée par tests et émulateur, pas sur le vrai Falcon 2) |
-| 8 | Caméra USB + calibration | À faire |
+| 8 | Caméra USB (getUserMedia), calibration par perspective, superposition des contours | Faite (testée avec un flux de test, **pas encore avec une vraie caméra USB**) |
 | 9 | Tableau de bord de découpe | À faire |
 | 10 | Tests finaux | À faire |
 
@@ -95,8 +95,8 @@ Electron + React + TypeScript + Vite + Tailwind CSS + Lucide.
 | 4 | Imbrication automatique (3 stratégies, rotations, espacement, annulation) | Faite |
 | 5 | Projets (.laserstudio), écran Fichiers, Bibliothèque, sauvegarde auto et récupération | Faite |
 | 6 | Communication USB série (Falcon 2 / GRBL) | Faite côté logiciel, **jamais testée sur le vrai Falcon 2** (voir ci-dessous) |
-| 7 | Génération et aperçu G-code | À faire |
-| 8 | Caméra USB + calibration | À faire |
+| 7 | Génération et aperçu G-code | Faite (tests + émulateur, **pas sur le vrai Falcon 2**) |
+| 8 | Caméra USB (getUserMedia), calibration par perspective, superposition des contours | Faite (testée avec un flux de test, **pas encore avec une vraie caméra USB**) |
 | 9 | Tableau de bord de découpe | À faire |
 | 10 | Tests finaux | À faire |
 
@@ -185,3 +185,13 @@ Sécurité Electron : `contextIsolation` activé, `nodeIntegration` désactivé,
 ## Sécurité laser
 
 Le Falcon 2 est un laser de classe 4. Ne jamais le laisser sans surveillance ; la caméra ne remplace pas une surveillance humaine ; un arrêt logiciel n'est pas un arrêt d'urgence matériel.
+
+## Caméra et calibration (phase 8)
+
+- **Liste des caméras :** l'écran Découpe liste toutes les caméras vidéo détectées par Windows (menu « Caméra », bouton ⟳ pour actualiser). Le choix, la résolution et l'affichage de la superposition sont mémorisés.
+- **Fonctions :** activer/désactiver, résolution, capture PNG (dialogue d'enregistrement), plein écran. La caméra est libérée en quittant l'écran.
+- **Calibration :** 4 à 12 points. Pour chacun, cliquez sur l'image puis saisissez ses coordonnées machine (mm), ou utilisez « Tête » (position lue sur le laser connecté) ou « Remplir avec les coins de la plaque ». L'appli calcule une homographie par moindres carrés et affiche l'erreur moyenne/maximale en mm. Au-delà de 10 mm d'erreur moyenne, elle refuse d'enregistrer.
+- **Superposition :** zone machine, plaque et contours des pièces (découpe en turquoise, gravure en orange), origine X0 Y0, position de la tête et cible. Réglage fin du décalage et de l'échelle (affichage seulement).
+- **« Amener la tête ici » :** déplace la tête, laser éteint, après confirmation.
+- **Limites :** la calibration vaut pour le plan des points (une matière épaisse est vue décalée), la distorsion de l'objectif n'est pas corrigée, il faut recalibrer si la caméra bouge. **La caméra n'est jamais un dispositif de sécurité.**
+- **Non vérifié :** aucune vraie caméra USB n'a été essayée. Les essais ont utilisé un flux de test dessiné sur un canvas.

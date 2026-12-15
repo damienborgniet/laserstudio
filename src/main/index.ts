@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, session, shell } from 'electron'
 import { readFile, stat } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import { IPC, type OpenedFile } from '../shared/api'
@@ -7,6 +7,8 @@ import { MaterialService } from './services/MaterialService'
 import { registerMaterialsIpc } from './materialsIpc'
 import { registerProjectsIpc } from './projectsIpc'
 import { registerLaserIpc } from './laserIpc'
+import { registerCameraIpc } from './cameraIpc'
+import { CalibrationService } from './services/CalibrationService'
 import { LaserService } from './services/LaserService'
 import { SerialService } from './services/SerialService'
 import { ProjectService, RecoveryStore } from './services/ProjectService'
@@ -95,9 +97,22 @@ let database: DatabaseService | undefined
 let laser: LaserService | undefined
 
 void app.whenReady().then(() => {
+  // Seule la caméra (vidéo, sans micro) est autorisée, et seulement pour les pages de l'application elle-même.
+  const isAppUrl = (u: string): boolean => u.startsWith('file://') || (!!process.env['ELECTRON_RENDERER_URL'] && u.startsWith(process.env['ELECTRON_RENDERER_URL']))
+  session.defaultSession.setPermissionRequestHandler((_wc, permission, callback, details) => {
+    const types = (details as { mediaTypes?: string[] }).mediaTypes
+    callback(permission === 'media' && isAppUrl(details.requestingUrl) && Array.isArray(types) && types.length > 0 && types.every((t) => t === 'video'))
+  })
+  // Chromium interroge parfois avec une origine vide : on retombe alors sur la page qui intègre la demande.
+  session.defaultSession.setPermissionCheckHandler((_wc, permission, origin, details) => {
+    const d = details as { mediaType?: string; embeddingOrigin?: string; requestingUrl?: string }
+    const fromApp = [origin, d.requestingUrl, d.embeddingOrigin].some((u) => !!u && isAppUrl(u))
+    return permission === 'media' && fromApp && d.mediaType !== 'audio'
+  })
   try {
     database = new DatabaseService(join(app.getPath('userData'), 'laser-studio.sqlite'))
     registerMaterialsIpc(database, new MaterialService(database))
+    registerCameraIpc(new CalibrationService(database))
     registerProjectsIpc(new ProjectService(database), new RecoveryStore(join(app.getPath('userData'), 'recovery.json')), projectState)
   } catch (e) {
     dialog.showErrorBox('Laser Studio', "Impossible d'ouvrir la base de données : " + (e instanceof Error ? e.message : String(e)))
