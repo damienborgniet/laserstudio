@@ -131,6 +131,7 @@ function SheetPanel(): JSX.Element {
   const elements = useStore((s) => s.elements)
   const setSheet = useStore((s) => s.setSheet)
   const pct = usageEstimate(elements, sheet)
+  const active = useStore((s) => s.activeProfile)
   return (
     <Panel title="Matériau" icon={<Box size={15} className="text-muted" />}>
       <div className="grid grid-cols-2 gap-x-3 gap-y-2 px-3.5 pb-3">
@@ -138,6 +139,10 @@ function SheetPanel(): JSX.Element {
         <Field label="Hauteur"><NumField unit="mm" value={sheet.height} min={10} max={machine.height * 2} onCommit={(v) => setSheet({ height: v })} /></Field>
         <Field label="Marge (bord)"><NumField unit="mm" value={sheet.margin} min={0} max={Math.min(sheet.width, sheet.height) / 2 - 1} onCommit={(v) => setSheet({ margin: v })} /></Field>
         <Field label="Espacement"><NumField unit="mm" value={sheet.spacing} min={0} max={50} onCommit={(v) => setSheet({ spacing: v })} /></Field>
+      </div>
+      <div className="border-t border-line px-3.5 py-2 text-[12px]">
+        <span className="text-muted">Profil : </span>
+        {active ? <span className="font-medium">{active.materialName} · {active.thicknessMm} mm · {active.profile.name}</span> : <span className="text-muted">aucun (voir Matériaux)</span>}
       </div>
       <div className="border-t border-line px-3.5 py-2.5" title="Estimation d'après les boîtes englobantes des pièces visibles, pas la surface réelle des tracés.">
         <div className="mb-1.5 flex items-center justify-between text-[12px]">

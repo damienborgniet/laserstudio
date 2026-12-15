@@ -1,4 +1,6 @@
 /** Contrat IPC entre le renderer et le process principal (exposé par le preload). */
+import type { MaterialsApi } from './materials'
+
 export interface OpenedFile {
   name: string
   content: string
@@ -7,8 +9,20 @@ export interface OpenedFile {
 export interface AtelierApi {
   /** Ouvre le sélecteur de fichiers natif et renvoie le contenu texte des SVG choisis. */
   openSvgFiles(): Promise<OpenedFile[]>
+  materials: MaterialsApi
 }
 
 export const IPC = {
-  openSvgFiles: 'files:open-svg'
+  openSvgFiles: 'files:open-svg',
+  materials: 'materials:invoke'
 } as const
+
+/** Méthodes de MaterialsApi autorisées via IPC (liste blanche). */
+export const MATERIAL_METHODS = [
+  'list', 'createMaterial', 'updateMaterial', 'deleteMaterial', 'duplicateMaterial', 'toggleMaterialFavorite',
+  'addThickness', 'deleteThickness', 'createProfile', 'updateProfile', 'deleteProfile', 'duplicateProfile',
+  'toggleProfileFavorite', 'exportProfiles', 'importProfiles', 'backup'
+] as const
+
+/** Préfixe des messages d'erreur destinés à l'utilisateur. */
+export const USER_ERR = 'ATELIER_ERR:'

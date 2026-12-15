@@ -2,6 +2,9 @@ import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron'
 import { readFile, stat } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import { IPC, type OpenedFile } from '../shared/api'
+import { DatabaseService } from './services/DatabaseService'
+import { MaterialService } from './services/MaterialService'
+import { registerMaterialsIpc } from './materialsIpc'
 
 const MAX_SVG_BYTES = 20 * 1024 * 1024
 
@@ -58,12 +61,24 @@ ipcMain.handle(IPC.openSvgFiles, async (event): Promise<OpenedFile[]> => {
   return out
 })
 
+let database: DatabaseService | undefined
+
 void app.whenReady().then(() => {
+  try {
+    database = new DatabaseService(join(app.getPath('userData'), 'atelier-laser.sqlite'))
+    registerMaterialsIpc(database, new MaterialService(database))
+  } catch (e) {
+    dialog.showErrorBox('Atelier Laser', "Impossible d'ouvrir la base de données : " + (e instanceof Error ? e.message : String(e)))
+    app.quit()
+    return
+  }
   createWindow()
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow()
   })
 })
+
+app.on('before-quit', () => database?.close())
 
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit()

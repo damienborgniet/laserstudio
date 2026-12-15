@@ -1,6 +1,7 @@
 import { useState } from 'react'
-import { Box, Crosshair, FolderOpen, Library, Scissors, Settings, Zap, Layers } from 'lucide-react'
+import { Box, Crosshair, FolderOpen, Library, Scissors, Settings, Layers } from 'lucide-react'
 import { useStore, type Screen } from '@/store'
+import { LogoMark } from './Logo'
 import { Btn, cx, Modal, NumField, Notice } from './ui'
 
 const TABS: Array<{ id: Screen; label: string; icon: JSX.Element }> = [
@@ -18,9 +19,7 @@ export function TopBar(): JSX.Element {
   return (
     <header className="flex h-14 shrink-0 items-center justify-between border-b border-line bg-bg px-4">
       <div className="flex items-center gap-2.5">
-        <span className="grid size-8 place-items-center rounded-lg bg-accent/15 text-accent ring-1 ring-accent/40">
-          <Zap size={18} />
-        </span>
+        <LogoMark size={36} />
         <span className="text-[15px] font-semibold tracking-tight">Atelier Laser</span>
         <span className="rounded-md bg-panel2 px-1.5 py-0.5 text-[11px] text-muted">v{__APP_VERSION__}</span>
       </div>

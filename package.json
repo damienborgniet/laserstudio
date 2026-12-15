@@ -9,7 +9,7 @@
     "build": "electron-vite build",
     "preview": "electron-vite preview",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "test": "vitest run",
+    "test": "node scripts/test.cjs",
     "dist": "electron-vite build && electron-builder --win"
   },
   "license": "UNLICENSED",

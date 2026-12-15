@@ -1,9 +1,17 @@
 import { create } from 'zustand'
 import type { ParsedSvg } from './lib/svg'
+import type { Profile } from '@shared/materials'
 import { boxesOverlap, rotatedAabb, shiftInto, unionBox, usableArea, round, type Box } from './lib/geometry'
 
 export type Screen = 'prepare' | 'materials' | 'cut' | 'files' | 'library'
 export type Tool = 'select' | 'hand'
+
+/** Profil de matériau choisi pour la découpe (copie des réglages au moment du choix). */
+export interface ActiveProfile {
+  materialName: string
+  thicknessMm: number
+  profile: Profile
+}
 
 export interface LaserElement {
   id: string
@@ -44,9 +52,11 @@ interface State extends Snapshot {
   machine: { width: number; height: number }
   sheet: MaterialSheet
   toasts: Toast[]
+  activeProfile: ActiveProfile | null
   past: Snapshot[]
   future: Snapshot[]
 
+  setActiveProfile: (a: ActiveProfile | null) => void
   setScreen: (s: Screen) => void
   setTool: (t: Tool) => void
   setMachine: (m: { width: number; height: number }) => void
@@ -105,9 +115,11 @@ export const useStore = create<State>((set, get) => {
     elements: [],
     selectedIds: [],
     toasts: [],
+    activeProfile: null,
     past: [],
     future: [],
 
+    setActiveProfile: (activeProfile) => set({ activeProfile }),
     setScreen: (screen) => set({ screen }),
     setTool: (tool) => set({ tool }),
     setMachine: (machine) => set({ machine }),
