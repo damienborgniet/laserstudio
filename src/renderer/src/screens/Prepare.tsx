@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignHorizontalSpaceBetween, AlignStartHorizontal, AlignStartVertical, AlignVerticalSpaceBetween, Copy, Eye, EyeOff, LayoutGrid, Link2, Link2Off, MoreVertical, Plus, Trash2, Box, RotateCw, Save, FilePlus2, Shapes, Undo2 } from 'lucide-react'
+import { AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignHorizontalSpaceBetween, AlignStartHorizontal, AlignStartVertical, AlignVerticalSpaceBetween, Copy, Eye, EyeOff, LayoutGrid, Link2, Link2Off, MoreVertical, Plus, Trash2, Box, RotateCw, Save, FilePlus2, Shapes, Undo2, Scissors, PenLine } from 'lucide-react'
 import { elementBox, sheetArea, usageEstimate, useStore, type AlignMode, type LaserElement } from '@/store'
 import { Btn, cx, IconBtn, NumField, Panel } from '@/components/ui'
 import { LaserControl } from '@/components/LaserControl'
@@ -128,7 +128,7 @@ function ElementList(): JSX.Element {
               <Thumb el={el} />
               <div className="min-w-0 flex-1">
                 <div className="truncate text-[13px] font-medium" title={el.name}>{el.name}</div>
-                <div className="text-[11.5px] tabular-nums text-muted">{round(el.w, 1)} × {round(el.h, 1)} mm</div>
+                <div className="text-[11.5px] tabular-nums text-muted">{round(el.w, 1)} × {round(el.h, 1)} mm · <span className={el.operation === 'engrave' ? 'text-warn' : ''}>{el.operation === 'engrave' ? 'Graver' : 'Découper'}</span></div>
               </div>
               <IconBtn className="size-7" onClick={(e) => (e.stopPropagation(), st().toggleVisible(el.id))} title={el.visible ? 'Masquer' : 'Afficher'} aria-label={el.visible ? 'Masquer' : 'Afficher'}>
                 {el.visible ? <Eye size={15} /> : <EyeOff size={15} />}
@@ -252,6 +252,20 @@ function Inspector(): JSX.Element {
         <div className="flex items-center gap-1.5">
           <NumField label="Rotation" unit="°" digits={1} disabled={!single} value={single?.rotation ?? 0} onCommit={rotate} className="flex-1" />
           <IconBtn disabled={!single} onClick={() => rotate((single?.rotation ?? 0) + 90)} title="Pivoter de 90°" aria-label="Pivoter de 90°"><RotateCw size={16} /></IconBtn>
+        </div>
+        <div>
+          <div className="mb-1 text-[11.5px] text-muted">Opération</div>
+          <div className="grid grid-cols-2 gap-1 rounded-lg border border-line bg-bg/40 p-0.5">
+            {([['cut', 'Découper', Scissors], ['engrave', 'Graver', PenLine]] as const).map(([op, label, Icon]) => {
+              const on = sel.length > 0 && sel.every((e) => e.operation === op)
+              return (
+                <button key={op} onClick={() => { s().checkpoint(); s().patchMany(Object.fromEntries(sel.map((e) => [e.id, { operation: op }]))) }}
+                  className={cx('flex items-center justify-center gap-1.5 rounded-md py-1.5 text-[12.5px] transition-colors', on ? (op === 'cut' ? 'bg-accent/15 text-accent' : 'bg-warn/15 text-warn') : 'text-muted hover:text-ink')}>
+                  <Icon size={14} /> {label}
+                </button>
+              )
+            })}
+          </div>
         </div>
         {sel.length > 1 && <p className="text-[11.5px] text-muted">X/Y déplacent le groupe. Taille et rotation : un seul élément à la fois.</p>}
       </div>

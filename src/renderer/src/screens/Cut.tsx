@@ -2,6 +2,7 @@ import { Camera, Crosshair, Home, Maximize2, Pause, SlidersHorizontal, Square, T
 import { STATUS_LABEL } from '@shared/laser'
 import { useStore } from '@/store'
 import { useLaser } from '@/lib/laser'
+import { GcodePreview } from '@/components/GcodePreview'
 import { Badge, Btn, cx, IconBtn, Notice, Panel } from '@/components/ui'
 import { useState } from 'react'
 
@@ -29,16 +30,18 @@ export function Cut(): JSX.Element {
               <IconBtn disabled title="Plein écran — phase 8" aria-label="Plein écran"><Maximize2 size={16} /></IconBtn>
             </div>
           </div>
-          <div className="relative grid min-h-0 flex-1 place-items-center overflow-hidden rounded-lg border border-line bg-[#0f1318]">
-            {['left-3 top-3 border-l-2 border-t-2', 'right-3 top-3 border-r-2 border-t-2', 'left-3 bottom-3 border-l-2 border-b-2', 'right-3 bottom-3 border-r-2 border-b-2'].map((c) => (
-              <span key={c} className={cx('absolute size-7 border-accent/80', c)} />
-            ))}
-            <div className="text-center">
-              <Camera size={34} className="mx-auto mb-3 text-muted" />
-              <p className="font-medium">{tab === 'camera' ? 'Aucune caméra active' : 'Aucun parcours généré'}</p>
-              <p className="mt-1 text-[12px] text-muted">{tab === 'camera' ? 'La caméra USB sera disponible en phase 8.' : "L'aperçu du G-code sera disponible en phase 7."}</p>
+          {tab === 'gcode' ? <GcodePreview /> : (
+            <div className="relative grid min-h-0 flex-1 place-items-center overflow-hidden rounded-lg border border-line bg-[#0f1318]">
+              {['left-3 top-3 border-l-2 border-t-2', 'right-3 top-3 border-r-2 border-t-2', 'left-3 bottom-3 border-l-2 border-b-2', 'right-3 bottom-3 border-r-2 border-b-2'].map((c) => (
+                <span key={c} className={cx('absolute size-7 border-accent/80', c)} />
+              ))}
+              <div className="text-center">
+                <Camera size={34} className="mx-auto mb-3 text-muted" />
+                <p className="font-medium">Aucune caméra active</p>
+                <p className="mt-1 text-[12px] text-muted">La caméra USB sera disponible en phase 8.</p>
+              </div>
             </div>
-          </div>
+            )}
           <div className="mt-3 grid grid-cols-4 gap-3">
             <Btn disabled icon={<Crosshair size={16} />} title="Disponible avec la communication USB (phase 6)">Positionner</Btn>
             <Btn disabled icon={<Home size={16} />} title="Phase 6">Origine</Btn>

@@ -50,6 +50,7 @@ function element(raw: unknown): ProjectElementDoc {
     x: num(e.x, -1e5, 1e5, 'x'), y: num(e.y, -1e5, 1e5, 'y'),
     w: num(e.w, 0.01, 1e5, 'largeur'), h: num(e.h, 0.01, 1e5, 'hauteur'),
     rotation: num(e.rotation, -3600, 3600, 'rotation'),
+    operation: e.operation === 'engrave' ? 'engrave' : 'cut',
     visible: Boolean(e.visible)
   }
 }

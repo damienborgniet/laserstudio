@@ -6,7 +6,7 @@ import { contourStrokes, orderStrokes, pathLength, piecesFrame, sheetFrame, toWo
 const sheet = { width: 300, height: 200, margin: 5, spacing: 5 }
 const el = (p: Partial<LaserElement>): LaserElement => ({
   id: 'a', name: 'a', markup: '<rect x="0" y="0" width="20" height="10"/>', viewBox: { x: 0, y: 0, w: 20, h: 10 },
-  x: 10, y: 30, w: 20, h: 10, rotation: 0, visible: true, ...p
+  x: 10, y: 30, w: 20, h: 10, rotation: 0, operation: 'cut', visible: true, ...p
 })
 
 describe('tracés de repérage', () => {

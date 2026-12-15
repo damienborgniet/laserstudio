@@ -33,28 +33,34 @@ export function piecesFrame(els: LaserElement[], sheet: MaterialSheet): Stroke[]
   return b ? [rect(b.x, b.y, b.x + b.w, b.y + b.h, sheet)] : []
 }
 
+/** Géométrie d'un élément en coordonnées de travail : contours fermés (sans point final répété) et tracés ouverts. */
+export function elementGeometry(el: LaserElement, sheet: MaterialSheet, tolMm: number): { rings: Stroke[]; open: Stroke[]; approximated: boolean } {
+  const sx = el.w / el.viewBox.w, sy = el.h / el.viewBox.h
+  const o = extractOutline(el.markup, tolMm / Math.min(sx, sy))
+  const a = (el.rotation * Math.PI) / 180, cos = Math.cos(a), sin = Math.sin(a)
+  const cx = el.x + el.w / 2, cy = el.y + el.h / 2
+  const conv = (p: Pt): [number, number] => {
+    const lx = (p[0] - el.viewBox.x) * sx - el.w / 2, ly = (p[1] - el.viewBox.y) * sy - el.h / 2
+    return toWork(cx + lx * cos - ly * sin, cy + lx * sin + ly * cos, sheet)
+  }
+  const rings = o.rings.map((r) => r.map(conv))
+  const open = o.open.map((r) => r.map(conv))
+  if (!rings.length && !open.length) {
+    const box: Pt[] = [[el.x, el.y], [el.x + el.w, el.y], [el.x + el.w, el.y + el.h], [el.x, el.y + el.h]]
+    return { rings: [box.map(([x, y]) => toWork(x, y, sheet))], open: [], approximated: true }
+  }
+  return { rings, open, approximated: false }
+}
+
 /** Contours réels des pièces visibles (formes fermées et lignes), tels qu'ils seront découpés. */
 export function contourStrokes(els: LaserElement[], sheet: MaterialSheet): { strokes: Stroke[]; approximated: number } {
   const strokes: Stroke[] = []
   let approximated = 0
   for (const el of els) {
     if (!el.visible) continue
-    const sx = el.w / el.viewBox.w, sy = el.h / el.viewBox.h
-    const o = extractOutline(el.markup, TOL_MM / Math.min(sx, sy))
-    const a = (el.rotation * Math.PI) / 180, cos = Math.cos(a), sin = Math.sin(a)
-    const cx = el.x + el.w / 2, cy = el.y + el.h / 2
-    const conv = (p: Pt): [number, number] => {
-      const lx = (p[0] - el.viewBox.x) * sx - el.w / 2, ly = (p[1] - el.viewBox.y) * sy - el.h / 2
-      return toWork(cx + lx * cos - ly * sin, cy + lx * sin + ly * cos, sheet)
-    }
-    const rings = o.rings.map((r) => [...r, r[0]].map(conv))
-    const open = o.open.map((r) => r.map(conv))
-    if (!rings.length && !open.length) {
-      approximated++
-      strokes.push(rect(el.x, el.y, el.x + el.w, el.y + el.h, sheet))
-      continue
-    }
-    strokes.push(...rings, ...open)
+    const g = elementGeometry(el, sheet, TOL_MM)
+    if (g.approximated) approximated++
+    strokes.push(...g.rings.map((r) => [...r, r[0]] as Stroke), ...g.open)
   }
   return { strokes, approximated }
 }

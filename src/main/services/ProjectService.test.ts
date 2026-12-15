@@ -17,8 +17,8 @@ const doc = (over: Partial<ProjectDoc> = {}): ProjectDoc => ({
   sheet: { width: 300, height: 200, margin: 5, spacing: 5 }, machine: { width: 400, height: 415 },
   material: { materialName: 'Tilleul', thicknessMm: 3, profile: { ...emptyProfile(), id: 0, favorite: false, name: 'Test', cutting: { power: 100, speed: 550, passes: 1, airAssist: false } } },
   elements: [
-    { id: 'a', name: 'carré.svg', markup: '<rect width="10" height="10"/>', viewBox: { x: 0, y: 0, w: 10, h: 10 }, x: 5, y: 5, w: 20, h: 20, rotation: 15, visible: true },
-    { id: 'b', name: 'rond.svg', markup: '<circle cx="5" cy="5" r="5"/>', viewBox: { x: 0, y: 0, w: 10, h: 10 }, x: 40, y: 5, w: 10, h: 10, rotation: 0, visible: false }
+    { id: 'a', name: 'carré.svg', markup: '<rect width="10" height="10"/>', viewBox: { x: 0, y: 0, w: 10, h: 10 }, x: 5, y: 5, w: 20, h: 20, rotation: 15, operation: 'cut', visible: true },
+    { id: 'b', name: 'rond.svg', markup: '<circle cx="5" cy="5" r="5"/>', viewBox: { x: 0, y: 0, w: 10, h: 10 }, x: 40, y: 5, w: 10, h: 10, rotation: 0, operation: 'engrave', visible: false }
   ],
   ...over
 })

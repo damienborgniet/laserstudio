@@ -30,7 +30,7 @@ function createWindow(): BrowserWindow {
     // restent, dessinés aux couleurs de l'application. Conserve le redimensionnement et les
     // dispositions d'ancrage de Windows 11.
     titleBarStyle: 'hidden',
-    titleBarOverlay: { color: '#15191F', symbolColor: '#F3F5F7', height: 56 },
+    titleBarOverlay: { color: '#15191F', symbolColor: '#F3F5F7', height: 55 },
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
       contextIsolation: true,

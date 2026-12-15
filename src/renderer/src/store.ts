@@ -45,6 +45,8 @@ export interface LaserElement {
   h: number
   /** Degrés, autour du centre. */
   rotation: number
+  /** Découper le contour ou graver la forme (G-code, phase 7). */
+  operation: 'cut' | 'engrave'
   visible: boolean
 }
 
@@ -219,6 +221,7 @@ export const useStore = create<State>((set, get) => {
           w,
           h,
           rotation: 0,
+          operation: 'cut',
           visible: true
         }
         added.push(el)

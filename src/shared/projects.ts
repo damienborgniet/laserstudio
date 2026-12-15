@@ -28,6 +28,8 @@ export interface ProjectElementDoc {
   w: number
   h: number
   rotation: number
+  /** Découper le contour (défaut) ou graver (remplissage des formes fermées, lignes pour les tracés ouverts). */
+  operation: 'cut' | 'engrave'
   visible: boolean
 }
 

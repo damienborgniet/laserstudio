@@ -13,7 +13,7 @@ Electron + React + TypeScript + Vite + Tailwind CSS + Lucide.
 | 4 | Imbrication automatique (3 stratégies, rotations, espacement, annulation) | Faite |
 | 5 | Projets (.laserstudio), écran Fichiers, Bibliothèque, sauvegarde auto et récupération | Faite |
 | 6 | Communication USB série (Falcon 2 / GRBL) | Faite côté logiciel, **jamais testée sur le vrai Falcon 2** (voir ci-dessous) |
-| 7 | Génération et aperçu G-code | À faire |
+| 7 | Génération du G-code et aperçu du parcours | Faite (validée par tests et émulateur, pas sur le vrai Falcon 2) |
 | 8 | Caméra USB + calibration | À faire |
 | 9 | Tableau de bord de découpe | À faire |
 | 10 | Tests finaux | À faire |
@@ -166,6 +166,15 @@ Sécurité Electron : `contextIsolation` activé, `nodeIntegration` désactivé,
 - **Faisceau visible** : case à cocher, 1 à 5 % de $30, vitesse d'au moins 1 500 mm/min, uniquement pendant un tracé (M4 : le laser s'éteint à l'arrêt, M5 en fin de tracé), jamais à l'arrêt, et seulement si le mode laser ($32) est activé. Une confirmation rappelle les lunettes de protection. Ce n'est pas une garantie de ne rien marquer : testez sur une chute. Le comportement de M4 sur le Falcon 2 n'est pas vérifié.
 - **Origine de travail** : coin avant gauche de la plaque (bas gauche à l'écran) ; X vers la droite, Y vers l'arrière. La future génération de G-code utilisera la même convention. L'interface ne peut pas envoyer de G-code libre : les commandes sont fabriquées côté serveur à partir de nombres validés.
 - Émulateur pour voir l'interface sans machine : lancer avec `LASERSTUDIO_SIM=1` (PowerShell : `$env:LASERSTUDIO_SIM=1; npm run dev`). Il apparaît comme port « SIMULATEUR », et l'interface affiche « SIMULATION » tant qu'il est connecté.
+
+## G-code (phase 7)
+
+- Chaque pièce est « Découper » (contour) ou « Graver » (remplissage par lignes de l'intervalle du profil, ou contour en mode « Ligne ») : réglage dans le panneau « Élément sélectionné », sauvegardé dans le projet.
+- Ordre : gravure puis découpe ; trous avant contour extérieur ; plus proche voisin. Passes = répétition complète de l'opération. Puissance S = pourcentage × `$30`. L'air assist (M8/M9) suit le réglage « Air Assist » de la découpe du profil.
+- Sous-ensemble volontairement minimal : `G21 G90 G0 G1 M4 M5 M8 M9` et les mots X, Y, F, S. M4 (puissance dynamique) allume le laser seulement pendant les G1, M5 le coupe à la fin de chaque passe.
+- `validateProgram` (src/shared/gcode.ts) refuse tout autre mot, tout point hors course, tout S ou F excessif, et un programme qui laisse le laser allumé : il servira de barrière avant le lancement (phase 9).
+- Aperçu dans Découpe > « Aperçu (G-code) » : parcours coloré (découpe, gravure, déplacements à vide), curseur d'avancement, durée estimée (longueur ÷ vitesse, sans accélérations : une estimation), texte du G-code. Rien n'est envoyé à la machine.
+- Limites : le mode « Image (trame) » (photos) n'est pas généré ; pas encore d'export en fichier ; le lancement depuis l'interface arrive en phase 9.
 
 ## Projets et synchronisation future
 
